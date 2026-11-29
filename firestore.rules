@@ -48,6 +48,11 @@ service cloud.firestore {
         && request.resource.data.status in ['novo', 'aguardando', 'pago', 'preparo', 'enviado', 'entregue', 'expirado', 'cancelado'];
     }
 
+    // tarefas da equipe (aba Tarefas do painel): só administradores
+    match /tarefas/{id} {
+      allow read, write: if ehAdmin();
+    }
+
     // qualquer outra coisa: bloqueado
     match /{documento=**} {
       allow read, write: if false;

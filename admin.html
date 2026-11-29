@@ -52,6 +52,25 @@
   td .acoes button{padding:6px 10px;font-size:.82rem}
   .pill{font-size:.7rem;font-weight:800;border-radius:6px;padding:2px 6px;color:#fff;background:var(--cor2);margin-right:3px}
   .col-lanc{text-align:center}
+  .t-quadro{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;align-items:start;overflow-x:auto}
+  .t-col{background:#f3effc;border-radius:16px;padding:10px;min-height:120px}
+  .t-col h4{margin:2px 4px 10px;display:flex;justify-content:space-between;font-size:.95rem}
+  .t-col h4 small{background:#fff;border-radius:999px;padding:0 8px;color:var(--suave)}
+  .t-card{background:#fff;border:1px solid var(--borda);border-left:5px solid var(--prio,#ccc);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer;display:grid;gap:6px}
+  .t-card:hover{box-shadow:0 4px 14px rgba(60,30,120,.12)}
+  .t-card b{font-size:.92rem;line-height:1.25}
+  .t-meta{display:flex;flex-wrap:wrap;gap:4px;font-size:.72rem}
+  .t-meta span{background:#f3effc;border-radius:999px;padding:2px 8px;color:#4a3d6b}
+  .t-meta .atraso{background:#fde2e2;color:#b71c1c;font-weight:800}
+  .t-meta .hoje{background:#fff3cd;color:#8a5a00;font-weight:800}
+  .t-barra{height:6px;background:#eee;border-radius:9px;overflow:hidden}
+  .t-barra i{display:block;height:100%;background:linear-gradient(90deg,#7b2ff7,#2e9e5b)}
+  .t-mover{display:flex;justify-content:space-between}
+  .t-mover button{padding:2px 10px;font-size:.8rem}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .t-medias{width:100%;border-collapse:collapse;font-size:.85rem}
+  .t-medias td,.t-medias th{padding:6px;border-bottom:1px solid var(--borda);text-align:left}
+  @media (max-width:820px){.t-quadro{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
   .banner-caixa{border:1px solid var(--borda);border-radius:14px;padding:10px;background:#fcfbff}
   .banner-topo{display:flex;align-items:center;gap:6px;margin-bottom:8px}
   .banner-topo .btn{padding:6px 10px}
@@ -155,6 +174,7 @@
       <div class="abas">
         <button class="aba ativa" data-aba="produtos">🧸 Produtos</button>
         <button class="aba oculto" data-aba="vendas" id="abaBtnVendas">📊 Vendas</button>
+        <button class="aba oculto" data-aba="tarefas" id="abaBtnTarefas">✅ Tarefas</button>
         <button class="aba" data-aba="loja">⚙️ Loja</button>
       </div>
       <div style="display:flex;gap:8px">
@@ -203,6 +223,21 @@
       </div>
     </section>
 
+    <section id="abaTarefas" class="oculto">
+      <div class="barra">
+        <input id="tBusca" type="search" placeholder="🔍 Buscar tarefa...">
+        <select id="tFResp" style="width:auto"><option value="">👤 Todos</option></select>
+        <select id="tFCat" style="width:auto"><option value="">🏷️ Todas as áreas</option></select>
+        <button class="btn" id="btnNovaTarefa" type="button">+ Nova tarefa</button>
+      </div>
+      <div class="kpis" id="tKpis"></div>
+      <div class="t-quadro" id="tQuadro"></div>
+      <details class="cartao" style="max-width:none;margin-top:14px" id="tMediasBox">
+        <summary style="cursor:pointer;font-weight:800">⏱️ Tempo médio por área e por pessoa</summary>
+        <div id="tMedias" style="margin-top:10px"></div>
+      </details>
+    </section>
+
     <section id="abaLoja" class="oculto">
       <div class="cartao">
         <h3>Configurações da loja</h3>
@@ -249,6 +284,37 @@
 </div>
 
 <!-- ===== MODAL PRODUTO ===== -->
+<div id="modalTarefa" class="modal-veu oculto">
+  <div class="modal" style="max-width:640px">
+    <h3 id="tmTitulo">Nova tarefa</h3>
+    <label>Título<input id="tmNome" maxlength="90" placeholder="Ex.: Imprimir 20 polvos laranja para o pedido PZ…" required></label>
+    <label>Descrição<textarea id="tmDesc" rows="3" maxlength="1500" style="resize:vertical;font-family:inherit;padding:10px;border:1px solid var(--borda);border-radius:12px" placeholder="Detalhes, links, medidas, material…"></textarea></label>
+    <div class="grid2">
+      <label>Área<input id="tmCat" list="tmCats" maxlength="30" placeholder="Impressão 3D, Marketing…"></label>
+      <label>Responsável<input id="tmResp" list="tmResps" maxlength="40" placeholder="Nome de quem vai fazer"></label>
+      <label>Prioridade<select id="tmPrio"><option value="1">🟢 Baixa</option><option value="2" selected>🟡 Média</option><option value="3">🟠 Alta</option><option value="4">🔴 Urgente</option></select></label>
+      <label>Situação<select id="tmStatus"><option value="afazer">📋 A fazer</option><option value="andamento">⚙️ Em andamento</option><option value="aguardando">⏸️ Aguardando</option><option value="concluida">✅ Concluída</option></select></label>
+      <label>Prazo<input id="tmPrazo" type="date"></label>
+      <label>Pedido ligado (opcional)<input id="tmPedido" maxlength="20" placeholder="Ex.: PZMWH9X2V6A41B"></label>
+    </div>
+    <div>
+      <label style="margin-bottom:4px">Etapas (checklist) <small style="font-weight:400;color:var(--suave)">— se tiver etapas, o % é calculado sozinho</small></label>
+      <div id="tmEtapas" style="display:grid;gap:6px"></div>
+      <button class="btn sec" type="button" id="tmAddEtapa" style="margin-top:6px">+ etapa</button>
+    </div>
+    <label>Conclusão: <b id="tmPctTxt">0%</b><input id="tmPct" type="range" min="0" max="100" step="5" value="0" style="padding:0"></label>
+    <div id="tmInfo" class="ajuda"></div>
+    <div id="tmHist" class="ajuda" style="max-height:120px;overflow:auto"></div>
+    <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">
+      <button class="btn sec" type="button" id="tmExcluir" style="color:#c62828">🗑️ Excluir</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn sec" type="button" id="tmCancelar">Cancelar</button>
+        <button class="btn" type="button" id="tmSalvar">Salvar tarefa</button>
+      </div>
+    </div>
+  </div>
+</div>
+<datalist id="tmCats"></datalist><datalist id="tmResps"></datalist>
 <div id="modalTC" class="modal-veu oculto">
   <div class="modal">
     <h3>🏷️ Tipos e coleções</h3>
@@ -532,7 +598,7 @@ async function iniciar(){
     $("#lUserLbl").textContent = "Usuário"; $("#lUser").type = "text"; $("#lUser").autocomplete = "username"; $("#lUser").autocapitalize = "none";
     $("#avisoTempo").textContent = "As alterações aparecem no site na hora (é só atualizar a página da loja).";
     $("#fotoArquivo").classList.add("oculto"); $("#fotoLink").classList.remove("oculto");
-    $("#abaBtnVendas").classList.remove("oculto");
+    $("#abaBtnVendas").classList.remove("oculto"); $("#abaBtnTarefas").classList.remove("oculto");
     fbSessao = lerSessaoFB();
     if(fbSessao){ try{ await fbToken(); return entrarNoPainel(); }catch(e){ gravarSessaoFB(null); } }
     mostrar("#telaLogin"); return;
@@ -617,8 +683,153 @@ document.querySelectorAll(".aba").forEach(b => b.onclick = () => {
   $("#abaProdutos").classList.toggle("oculto", b.dataset.aba!=="produtos");
   $("#abaLoja").classList.toggle("oculto", b.dataset.aba!=="loja");
   $("#abaVendas").classList.toggle("oculto", b.dataset.aba!=="vendas");
+  $("#abaTarefas").classList.toggle("oculto", b.dataset.aba!=="tarefas");
   if(b.dataset.aba==="vendas") carregarVendas();
+  if(b.dataset.aba==="tarefas") carregarTarefas();
 });
+
+/* ---------- tarefas / planner ---------- */
+const T_STATUS = [["afazer","📋 A fazer"],["andamento","⚙️ Em andamento"],["aguardando","⏸️ Aguardando"],["concluida","✅ Concluída"]];
+const T_PRIO = {1:["Baixa","#43a047"],2:["Média","#fbc02d"],3:["Alta","#fb8c00"],4:["Urgente","#e53935"]};
+const T_CATS = ["Impressão 3D","Pintura/Acabamento","Embalagem/Envio","Marketing","Atendimento","Financeiro","Site","Compras"];
+let tarefas = [], tEdit = null;
+const hojeISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const fmtData = iso => iso ? iso.slice(0,10).split("-").reverse().join("/") : "";
+function fmtDur(ms){
+  if(!(ms > 0)) return "—";
+  const h = ms/36e5; if(h < 1) return `${Math.max(1,Math.round(ms/6e4))} min`;
+  if(h < 48) return `${h.toFixed(h < 10 ? 1 : 0).replace(".",",")} h`;
+  return `${(h/24).toFixed(1).replace(".",",")} dias`;
+}
+const pctDe = t => t.status === "concluida" ? 100 : (t.etapas?.length ? Math.round(100 * t.etapas.filter(e => e.ok).length / t.etapas.length) : (+t.pct || 0));
+const prazoInfo = t => { if(!t.prazo || t.status === "concluida") return ""; const h = hojeISO();
+  return t.prazo < h ? "atraso" : t.prazo === h ? "hoje" : ""; };
+async function carregarTarefas(){
+  $("#tQuadro").innerHTML = `<div class="ajuda">Carregando…</div>`;
+  try{ tarefas = await fsListar("tarefas"); renderTarefas(); }
+  catch(err){ $("#tQuadro").innerHTML = `<div class="cartao" style="max-width:none">⚠️ ${esc(err.message)}<br><small>Se for "Sem permissão", atualize as regras do Firestore com o bloco <b>tarefas</b>.</small></div>`; }
+}
+function renderTarefas(){
+  const resps = [...new Set(tarefas.map(t => t.resp).filter(Boolean))].sort();
+  const cats = [...new Set([...T_CATS, ...tarefas.map(t => t.cat).filter(Boolean)])].sort();
+  const selR = $("#tFResp").value, selC = $("#tFCat").value;
+  $("#tFResp").innerHTML = `<option value="">👤 Todos</option>` + resps.map(r => `<option ${r===selR?"selected":""}>${esc(r)}</option>`).join("");
+  $("#tFCat").innerHTML = `<option value="">🏷️ Todas as áreas</option>` + cats.map(c => `<option ${c===selC?"selected":""}>${esc(c)}</option>`).join("");
+  $("#tmCats").innerHTML = cats.map(c => `<option value="${esc(c)}">`).join("");
+  $("#tmResps").innerHTML = resps.map(r => `<option value="${esc(r)}">`).join("");
+  const busca = $("#tBusca").value.toLowerCase();
+  const lista = tarefas.filter(t => (!selR || t.resp === selR) && (!selC || t.cat === selC) && (!busca || `${t.nome} ${t.desc||""} ${t.pedido||""}`.toLowerCase().includes(busca)));
+  // indicadores
+  const abertas = lista.filter(t => t.status !== "concluida"), d30 = Date.now() - 30*864e5;
+  const feitas = lista.filter(t => t.status === "concluida" && t.concluida);
+  const feitas30 = feitas.filter(t => Date.parse(t.concluida) >= d30);
+  const media = arr => arr.length ? arr.reduce((s,x) => s+x, 0) / arr.length : 0;
+  const total = feitas.map(t => Date.parse(t.concluida) - Date.parse(t.criada)).filter(x => x > 0);
+  const exec = feitas.filter(t => t.iniciada).map(t => Date.parse(t.concluida) - Date.parse(t.iniciada)).filter(x => x > 0);
+  const comPrazo = feitas.filter(t => t.prazo), noPrazo = comPrazo.filter(t => t.concluida.slice(0,10) <= t.prazo);
+  $("#tKpis").innerHTML = [
+    ["Em aberto", abertas.length], ["Atrasadas", abertas.filter(t => prazoInfo(t)==="atraso").length, abertas.some(t => prazoInfo(t)==="atraso") ? "#c62828" : ""],
+    ["Vencem hoje", abertas.filter(t => prazoInfo(t)==="hoje").length], ["Concluídas (30 dias)", feitas30.length],
+    ["Tempo médio total", fmtDur(media(total))], ["Tempo médio de execução", fmtDur(media(exec))],
+    ["Entregues no prazo", comPrazo.length ? `${Math.round(100*noPrazo.length/comPrazo.length)}%` : "—"],
+  ].map(([k,v,cor]) => `<div class="kpi"><small>${k}</small><b${cor ? ` style="color:${cor}"` : ""}>${v}</b></div>`).join("");
+  // quadro
+  const ordem = (x,y) => (y.prio||2)-(x.prio||2) || (x.prazo||"9999").localeCompare(y.prazo||"9999");
+  $("#tQuadro").innerHTML = T_STATUS.map(([st,nome],ci) => {
+    let col = lista.filter(t => (t.status||"afazer") === st);
+    col = st === "concluida" ? col.sort((x,y) => (y.concluida||"").localeCompare(x.concluida||"")).slice(0, 30) : col.sort(ordem);
+    return `<div class="t-col"><h4>${nome}<small>${lista.filter(t => (t.status||"afazer") === st).length}</small></h4>${col.map(t => {
+      const pi = prazoInfo(t), pr = T_PRIO[t.prio||2], pct = pctDe(t);
+      return `<div class="t-card" data-tarefa="${esc(t.id)}" style="--prio:${pr[1]}">
+        <b>${esc(t.nome)}</b>
+        <div class="t-meta">${t.cat?`<span>${esc(t.cat)}</span>`:""}${t.resp?`<span>👤 ${esc(t.resp)}</span>`:""}<span style="color:${pr[1]}">● ${pr[0]}</span>
+          ${t.prazo?`<span class="${pi}">📅 ${pi==="atraso"?"Atrasada · ":pi==="hoje"?"Hoje · ":""}${fmtData(t.prazo)}</span>`:""}
+          ${t.etapas?.length?`<span>☑️ ${t.etapas.filter(e=>e.ok).length}/${t.etapas.length}</span>`:""}${t.pedido?`<span>🧾 ${esc(t.pedido)}</span>`:""}
+          ${st==="concluida"&&t.concluida?`<span>⏱️ ${fmtDur(Date.parse(t.concluida)-Date.parse(t.criada))}</span>`:""}</div>
+        <div class="t-barra" title="${pct}% concluído"><i style="width:${pct}%"></i></div>
+        <div class="t-mover"><button class="btn sec" type="button" data-tmove="${esc(t.id)}:-1" ${ci===0?"disabled":""} title="Voltar etapa">◀</button><small style="align-self:center;color:var(--suave)">${pct}%</small><button class="btn sec" type="button" data-tmove="${esc(t.id)}:1" ${ci===3?"disabled":""} title="Avançar etapa">▶</button></div>
+      </div>`; }).join("") || `<div class="ajuda" style="text-align:center;padding:10px">Nada aqui</div>`}</div>`;
+  }).join("");
+  // médias por área e por pessoa
+  const grupo = chave => { const g = {}; feitas.forEach(t => { const k = t[chave] || "—", d = Date.parse(t.concluida) - Date.parse(t.criada); if(d > 0){ (g[k] = g[k] || []).push(d); } }); return Object.entries(g).sort((x,y) => y[1].length - x[1].length); };
+  const tabela = (tit, g) => `<table class="t-medias"><tr><th>${tit}</th><th>Concluídas</th><th>Tempo médio</th></tr>${g.map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${fmtDur(media(v))}</td></tr>`).join("") || `<tr><td colspan="3">Ainda sem tarefas concluídas</td></tr>`}</table>`;
+  $("#tMedias").innerHTML = `<div class="grid2">${tabela("Área", grupo("cat"))}${tabela("Pessoa", grupo("resp"))}</div>`;
+}
+function aplicarStatus(t, novo, quem){
+  const agora = new Date().toISOString();
+  if(novo === t.status) return t;
+  t.historico = [...(t.historico || []), {de: t.status, para: novo, em: agora, por: quem}];
+  if(novo === "andamento" && !t.iniciada) t.iniciada = agora;
+  if(novo === "concluida"){ t.concluida = agora; t.pct = 100; if(!t.iniciada) t.iniciada = t.criada; }
+  else if(t.status === "concluida"){ t.concluida = ""; }
+  t.status = novo; return t;
+}
+async function salvarTarefa(t){ t.atualizado = new Date().toISOString(); await fs(`tarefas/${t.id}`, {method:"PATCH", body: docJSON(t)}); const i = tarefas.findIndex(x => x.id === t.id); if(i >= 0) tarefas[i] = t; else tarefas.push(t); }
+function linhaEtapa(e = {}){
+  const d = document.createElement("div"); d.className = "fretes-linha"; d.style.gridTemplateColumns = "28px 1fr 40px";
+  d.innerHTML = `<input type="checkbox" class="te-ok" ${e.ok?"checked":""} style="width:20px;height:20px;align-self:center"><input class="te-txt" maxlength="80" value="${esc(e.txt||"")}" placeholder="Ex.: Fatiar no OrcaSlicer"><button type="button" class="btn sec" title="Remover">✕</button>`;
+  d.querySelector("button").onclick = () => { d.remove(); pctPorEtapas(); };
+  d.querySelector(".te-ok").onchange = pctPorEtapas;
+  $("#tmEtapas").appendChild(d);
+}
+function pctPorEtapas(){
+  const es = [...document.querySelectorAll("#tmEtapas .te-ok")];
+  $("#tmPct").disabled = es.length > 0 || $("#tmStatus").value === "concluida";
+  $("#tmPct").step = es.length ? 1 : 5;
+  if(es.length) $("#tmPct").value = Math.round(100 * es.filter(x => x.checked).length / es.length);
+  if($("#tmStatus").value === "concluida") $("#tmPct").value = 100;
+  $("#tmPctTxt").textContent = `${$("#tmPct").value}%`;
+}
+function abrirTarefa(t){
+  tEdit = t ? structuredClone(t) : null;
+  $("#tmTitulo").textContent = t ? "Editar tarefa" : "Nova tarefa";
+  $("#tmNome").value = t?.nome || ""; $("#tmDesc").value = t?.desc || ""; $("#tmCat").value = t?.cat || "";
+  $("#tmResp").value = t?.resp || ""; $("#tmPrio").value = String(t?.prio || 2); $("#tmStatus").value = t?.status || "afazer";
+  $("#tmPrazo").value = t?.prazo || ""; $("#tmPedido").value = t?.pedido || ""; $("#tmPct").value = t ? pctDe(t) : 0;
+  $("#tmEtapas").innerHTML = ""; (t?.etapas || []).forEach(linhaEtapa); pctPorEtapas();
+  $("#tmExcluir").classList.toggle("oculto", !t);
+  $("#tmInfo").innerHTML = t ? [`Criada em ${new Date(t.criada).toLocaleString("pt-BR")}${t.criadoPor?` por ${esc(t.criadoPor)}`:""}`,
+    t.iniciada ? `Iniciada em ${new Date(t.iniciada).toLocaleString("pt-BR")}` : "", t.concluida ? `Concluída em ${new Date(t.concluida).toLocaleString("pt-BR")} · levou ${fmtDur(Date.parse(t.concluida)-Date.parse(t.criada))}` : ""].filter(Boolean).join(" · ") : "";
+  $("#tmHist").innerHTML = (t?.historico || []).slice().reverse().map(h => `• ${new Date(h.em).toLocaleString("pt-BR")}: ${esc((T_STATUS.find(s=>s[0]===h.de)||[,h.de||"—"])[1])} → ${esc((T_STATUS.find(s=>s[0]===h.para)||[,h.para])[1])}${h.por?` (${esc(h.por)})`:""}`).join("<br>");
+  $("#modalTarefa").classList.remove("oculto"); $("#tmNome").focus();
+}
+$("#tmPct").oninput = () => $("#tmPctTxt").textContent = `${$("#tmPct").value}%`;
+$("#tmStatus").onchange = pctPorEtapas;
+$("#tmAddEtapa").onclick = () => { linhaEtapa(); pctPorEtapas(); document.querySelector("#tmEtapas > div:last-child .te-txt")?.focus(); };
+$("#tmCancelar").onclick = () => $("#modalTarefa").classList.add("oculto");
+$("#btnNovaTarefa").onclick = () => abrirTarefa(null);
+["#tBusca","#tFResp","#tFCat"].forEach(s => $(s).addEventListener("input", renderTarefas));
+$("#tmSalvar").onclick = async () => {
+  const nome = $("#tmNome").value.trim(); if(!nome) return toast("Dê um título para a tarefa.", true);
+  const quem = fbSessao?.email?.replace("@popzin.com.br","") || "";
+  const agora = new Date().toISOString();
+  const t = tEdit || {id: "t" + Date.now().toString(36), criada: agora, criadoPor: quem, status: "afazer", historico: []};
+  Object.assign(t, {nome, desc: $("#tmDesc").value.trim(), cat: $("#tmCat").value.trim(), resp: $("#tmResp").value.trim(),
+    prio: +$("#tmPrio").value, prazo: $("#tmPrazo").value, pedido: $("#tmPedido").value.trim().toUpperCase(),
+    etapas: [...document.querySelectorAll("#tmEtapas > div")].map(d => ({txt: d.querySelector(".te-txt").value.trim(), ok: d.querySelector(".te-ok").checked})).filter(e => e.txt),
+    pct: +$("#tmPct").value});
+  aplicarStatus(t, $("#tmStatus").value, quem);
+  const b = $("#tmSalvar"); b.disabled = true;
+  try{ await salvarTarefa(t); $("#modalTarefa").classList.add("oculto"); renderTarefas(); toast("Tarefa salva ✅"); }
+  catch(err){ toast(err.message, true); }
+  b.disabled = false;
+};
+$("#tmExcluir").onclick = async () => {
+  if(!tEdit || !confirm(`Excluir a tarefa "${tEdit.nome}"? Não dá para desfazer.`)) return;
+  try{ await fs(`tarefas/${tEdit.id}`, {method:"DELETE"}); tarefas = tarefas.filter(x => x.id !== tEdit.id); $("#modalTarefa").classList.add("oculto"); renderTarefas(); toast("Tarefa excluída"); }
+  catch(err){ toast(err.message, true); }
+};
+$("#tQuadro").onclick = async e => {
+  const mv = e.target.closest("[data-tmove]");
+  if(mv){ e.stopPropagation(); const [id, dir] = mv.dataset.tmove.split(":"), t = tarefas.find(x => x.id === id); if(!t) return;
+    const i = T_STATUS.findIndex(s => s[0] === (t.status||"afazer")), novo = T_STATUS[Math.max(0, Math.min(3, i + +dir))][0];
+    const copia = aplicarStatus(structuredClone(t), novo, fbSessao?.email?.replace("@popzin.com.br","") || "");
+    mv.disabled = true;
+    try{ await salvarTarefa(copia); renderTarefas(); if(novo === "concluida") toast(`✅ "${t.nome}" concluída em ${fmtDur(Date.parse(copia.concluida)-Date.parse(copia.criada))}`); }
+    catch(err){ toast(err.message, true); mv.disabled = false; }
+    return; }
+  const c = e.target.closest("[data-tarefa]"); if(c) abrirTarefa(tarefas.find(x => x.id === c.dataset.tarefa));
+};
 
 /* ---------- produtos ---------- */
 function renderTabela(){
