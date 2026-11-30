@@ -208,6 +208,10 @@
   .depo{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
   .depo div{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);padding:18px}
   .depo b{display:block;margin-top:10px;color:var(--cor)}
+  .depo{align-items:start}
+  .depo p{white-space:pre-line}
+  .depo img{display:block;width:100%;max-height:240px;object-fit:contain;background:var(--fundo);border-radius:12px;margin-bottom:12px}
+  .sobre p{white-space:pre-line}
   .rodape-logo{height:60px;margin-bottom:12px}
   .sobre{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);padding:22px;display:grid;gap:10px}
 
@@ -382,19 +386,14 @@
   <div class="contagem" id="contagem"></div>
   <div class="grade" id="grade"></div>
 
-  <section class="bloco">
+  <section class="bloco" id="depoBloco" hidden>
     <h2>💬 Quem já tem, ama</h2>
-    <div class="depo">
-      <div>Exemplo de depoimento: troque por mensagens reais dos seus clientes (ou prints do WhatsApp/Instagram).<b>— Nome do cliente</b></div>
-      <div>Outro depoimento de exemplo. Fale da qualidade, do acabamento ou da rapidez da entrega.<b>— Nome do cliente</b></div>
-      <div>Mais um espaço para depoimento. Fotos dos clientes com os bichinhos funcionam muito bem aqui.<b>— Nome do cliente</b></div>
-    </div>
+    <div class="depo" id="depoLista"></div>
   </section>
 
   <section class="bloco" id="sobre">
     <h2>🐾 Quem somos</h2>
-    <div class="sobre">
-      <p>Escreva aqui a história da sua marca: quem faz, desde quando, onde fica o ateliê e o que torna seus bichinhos especiais.</p>
+    <div class="sobre" id="sobreTexto">
       <p>Cada peça é impressa em 3D com PLA, revisada à mão e embalada com cuidado antes de sair.</p>
     </div>
   </section>
@@ -658,7 +657,22 @@ $("#lnkVip").href = CONFIG.linkGrupoVip;
 $("#lnkInsta").href = CONFIG.instagram || "#";
 $("#ano").textContent = new Date().getFullYear();
 if(CONFIG.whatsapp){ $("#zapFlut").href = wa("Olá! Vim pelo site da PopZin e tenho uma dúvida 😊"); $("#zapFlut").style.display = ""; }
+montarDepos();
+montarSobre();
 montarFiltros();
+}
+/* depoimentos e "Quem somos": editados na aba Loja do painel */
+function montarDepos(){
+  const ds = (Array.isArray(CONFIG.depoimentos) ? CONFIG.depoimentos : []).filter(d => d && d.ativo !== false && (d.texto || d.foto));
+  $("#depoBloco").hidden = !ds.length;
+  $("#depoLista").innerHTML = ds.map(d => {
+    const foto = /^https:\/\//.test(d.foto || "") ? `<img src="${escH(d.foto)}" alt="Foto enviada por ${escH(d.nome || "cliente")}" loading="lazy">` : "";
+    return `<div>${foto}${d.texto ? `<p>“${escH(d.texto)}”</p>` : ""}${d.nome ? `<b>— ${escH(d.nome)}</b>` : ""}</div>`;
+  }).join("");
+}
+function montarSobre(){
+  const t = String(CONFIG.sobre || "").trim();
+  if(t) $("#sobreTexto").innerHTML = t.split(/\n\s*\n/).map(par => `<p>${escH(par.trim())}</p>`).join("");
 }
 
 /* abas e coleções */

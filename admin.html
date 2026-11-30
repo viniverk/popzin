@@ -71,6 +71,10 @@
   .t-medias{width:100%;border-collapse:collapse;font-size:.85rem}
   .t-medias td,.t-medias th{padding:6px;border-bottom:1px solid var(--borda);text-align:left}
   @media (max-width:820px){.t-quadro{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+  .depo-campos{display:grid;grid-template-columns:90px 1fr;gap:10px}
+  .depo-campos textarea{min-height:70px}
+  .d-prev{border-radius:10px;background:#f1edfb center/cover no-repeat;min-height:90px;display:grid;place-items:center;font-size:1.6rem}
+  @media(max-width:640px){.depo-campos{grid-template-columns:1fr}.d-prev{min-height:120px}}
   .banner-caixa{border:1px solid var(--borda);border-radius:14px;padding:10px;background:#fcfbff}
   .banner-topo{display:flex;align-items:center;gap:6px;margin-bottom:8px}
   .banner-topo .btn{padding:6px 10px}
@@ -274,6 +278,17 @@
           <div class="ajuda" style="margin-bottom:8px">O banner principal da PopZin é sempre o primeiro. Os banners daqui vêm depois e passam sozinhos a cada 6 segundos. Use <b>só a imagem</b> (arte pronta, ex.: Canva: larga 1200×400 para computador e, se quiser, vertical 1080×1350 para celular) <b>ou</b> título + texto (+ imagem ao lado). Use ▲ ▼ para a ordem.</div>
           <div id="banners" style="display:grid;gap:10px"></div>
           <button class="btn sec" type="button" id="btnAddBanner" style="margin-top:8px">+ banner</button>
+        </div>
+        <div>
+          <label style="margin-bottom:4px">💬 Depoimentos — "Quem já tem, ama"</label>
+          <div class="ajuda" style="margin-bottom:8px">Mensagens reais de clientes. Foto é opcional: uma foto do cliente com o bichinho ou o print da conversa (link do Imgur, igual aos produtos). Sem nenhum depoimento ativo, a seção some do site. Use ▲ ▼ para a ordem.</div>
+          <div id="depos" style="display:grid;gap:10px"></div>
+          <button class="btn sec" type="button" id="btnAddDepo" style="margin-top:8px">+ depoimento</button>
+        </div>
+        <div>
+          <label style="margin-bottom:4px">🐾 Quem somos</label>
+          <textarea id="cSobre" rows="6" maxlength="1500" placeholder="Conte a história da PopZin: quem faz, desde quando, de onde vocês são e o que torna os bichinhos especiais. Deixe uma linha em branco para começar um novo parágrafo."></textarea>
+          <div class="ajuda">Em branco, o site mostra só: "Cada peça é impressa em 3D com PLA, revisada à mão e embalada com cuidado antes de sair."</div>
         </div>
         <div>
           <label style="margin-bottom:6px">Tipos de produto e coleções</label>
@@ -1410,7 +1425,7 @@ function linhaFrete(nome="", valor=""){
 function preencherLoja(){
   $("#cLoja").value = loja.loja||""; $("#cWhats").value = loja.whatsapp||""; $("#cFreteGratis").value = loja.freteGratisAcima ?? 120;
   $("#cPix").value = Math.round((loja.descontoPix||0)*1000)/10; $("#cVip").value = loja.linkGrupoVip||""; $("#cInsta").value = loja.instagram||"";
-  $("#cChav").value = loja.precoChaveiro ?? 1; $("#cPrazo").value = loja.prazoEncomenda || ""; montarBanners(loja.banners); $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cParc").value = String(loja.maxParcelas || 6); $("#cFaixaTitulo").value = loja.faixaTitulo||""; $("#cFaixaSub").value = loja.faixaSub||""; $("#cFaixaOcultar").checked = !!loja.faixaOcultar;
+  $("#cChav").value = loja.precoChaveiro ?? 1; $("#cPrazo").value = loja.prazoEncomenda || ""; montarBanners(loja.banners); montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cParc").value = String(loja.maxParcelas || 6); $("#cFaixaTitulo").value = loja.faixaTitulo||""; $("#cFaixaSub").value = loja.faixaSub||""; $("#cFaixaOcultar").checked = !!loja.faixaOcultar;
   $("#fretes").innerHTML = ""; Object.entries(loja.fretes||{}).forEach(([n,v]) => linhaFrete(n,v));
   renderTipos();
 }
@@ -1463,6 +1478,41 @@ function lerBanners(){
       link: sel === "url" ? (/^https?:\/\//.test(url) ? url : "#catalogo") : sel };
   }).filter(b => b.imagem || b.titulo);
 }
+/* ---------- depoimentos ---------- */
+function caixaDepo(dp = {}){
+  const d = document.createElement("div"); d.className = "banner-caixa depo-caixa";
+  d.innerHTML = `
+    <div class="banner-topo">
+      <label class="lanc-chk" title="Desmarque para esconder sem apagar"><input type="checkbox" class="d-ativo" ${dp.ativo === false ? "" : "checked"}> Ativo</label>
+      <span style="flex:1"></span>
+      <button type="button" class="btn sec d-sobe" title="Subir">▲</button><button type="button" class="btn sec d-desce" title="Descer">▼</button>
+      <button type="button" class="btn sec d-del" title="Apagar depoimento">✕</button>
+    </div>
+    <div class="depo-campos">
+      <div class="d-prev"></div>
+      <div style="display:grid;gap:6px">
+        <textarea class="d-txt" maxlength="400" placeholder="O que o cliente disse (ex.: Chegou super rápido e o acabamento é perfeito! Meu filho amou o polvo 🐙)">${esc(dp.texto||"")}</textarea>
+        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:6px">
+          <input class="d-nome" maxlength="60" placeholder="Nome (ex.: Ana, de Joinville/SC)" value="${esc(dp.nome||"")}">
+          <input class="d-foto" type="url" placeholder="Foto ou print (link do Imgur) — opcional" value="${esc(dp.foto||"")}">
+        </div>
+      </div>
+    </div>`;
+  const prev = () => { const u = normalizarFoto(d.querySelector(".d-foto").value), pv = d.querySelector(".d-prev");
+    pv.style.backgroundImage = u ? `url("${u.replace(/"/g,"")}")` : ""; pv.textContent = u ? "" : "💬"; };
+  d.querySelector(".d-foto").oninput = prev; prev();
+  d.querySelector(".d-del").onclick = () => d.remove();      // só vale depois de "Salvar configurações"
+  d.querySelector(".d-sobe").onclick = () => d.previousElementSibling && d.parentNode.insertBefore(d, d.previousElementSibling);
+  d.querySelector(".d-desce").onclick = () => d.nextElementSibling && d.parentNode.insertBefore(d.nextElementSibling, d);
+  $("#depos").appendChild(d);
+}
+function montarDepos(lista){ $("#depos").innerHTML = ""; (Array.isArray(lista) ? lista : []).forEach(caixaDepo); }
+function lerDepos(){
+  return [...document.querySelectorAll("#depos .depo-caixa")].map(d => ({ ativo: d.querySelector(".d-ativo").checked,
+    texto: d.querySelector(".d-txt").value.trim(), nome: d.querySelector(".d-nome").value.trim(), foto: normalizarFoto(d.querySelector(".d-foto").value.trim()) }))
+    .filter(x => x.texto || x.foto);
+}
+$("#btnAddDepo").onclick = () => { caixaDepo({}); document.querySelector("#depos .depo-caixa:last-child .d-txt")?.focus(); };
 $("#btnAddBanner").onclick = () => { caixaBanner({}); document.querySelector("#banners .banner-caixa:last-child .b-img")?.focus(); };
 
 $("#btnSalvarLoja").onclick = async () => {
@@ -1472,7 +1522,7 @@ $("#btnSalvarLoja").onclick = async () => {
   if(!Object.keys(fretes).length){ b.disabled=false; return toast("Cadastre pelo menos uma região de frete.", true); }
   loja = { ...loja, tipos: tiposDoFormulario(), loja:$("#cLoja").value.trim()||"PopZin", whatsapp:$("#cWhats").value.replace(/\D/g,""), freteGratisAcima:+$("#cFreteGratis").value||0,
            descontoPix:(+$("#cPix").value||0)/100, fretes, linkGrupoVip:$("#cVip").value.trim()||"#", instagram:$("#cInsta").value.trim()||"#",
-           faixaTitulo:$("#cFaixaTitulo").value.trim(), faixaSub:$("#cFaixaSub").value.trim(), faixaOcultar:$("#cFaixaOcultar").checked, precoChaveiro:+$("#cChav").value||0, prazoEncomenda:$("#cPrazo").value.trim(), nomePix:$("#cNomePix").value.trim(), lancNome:$("#cLancNome").value.trim(), lancSelo:$("#cLancSelo").value.trim(), banners: lerBanners(), retiradaAtiva: $("#cRetAtiva").checked, retiradaLocal: $("#cRetLocal").value.trim(), maxParcelas:+$("#cParc").value||6 };
+           faixaTitulo:$("#cFaixaTitulo").value.trim(), faixaSub:$("#cFaixaSub").value.trim(), faixaOcultar:$("#cFaixaOcultar").checked, precoChaveiro:+$("#cChav").value||0, prazoEncomenda:$("#cPrazo").value.trim(), nomePix:$("#cNomePix").value.trim(), lancNome:$("#cLancNome").value.trim(), lancSelo:$("#cLancSelo").value.trim(), banners: lerBanners(), depoimentos: lerDepos(), sobre: $("#cSobre").value.trim(), retiradaAtiva: $("#cRetAtiva").checked, retiradaLocal: $("#cRetLocal").value.trim(), maxParcelas:+$("#cParc").value||6 };
   try{ await BD.salvarLoja(loja); toast(modoFB ? "Configurações salvas — já valem no site ✅" : "Configurações salvas ✅"); }
   catch(err){ toast(err.message, true); }
   b.disabled = false;
