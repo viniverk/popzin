@@ -362,6 +362,8 @@
       <label style="grid-column:1/-1">Descrição <small style="font-weight:400;color:var(--suave)">(opcional — aparece na página do produto. Linhas começando com "* " viram lista)</small>
         <textarea id="pDesc" rows="6" maxlength="4000" placeholder="Ex.: Godzilla flexível impresso em PLA, 12 cm, todas as partes articuladas. Ótimo para brincar e colecionar." style="resize:vertical;font-family:inherit;padding:10px;border:1px solid var(--borda);border-radius:12px"></textarea>
         <small id="pDescConta" style="text-align:right;color:var(--suave);font-weight:400">0/4000</small></label>
+      <details style="grid-column:1/-1"><summary style="cursor:pointer;font-weight:700;color:var(--cor)">👁️ Ver como a descrição vai aparecer na página do produto</summary>
+        <div id="pDescPrev" style="border:1px solid var(--borda);border-radius:12px;padding:12px;margin-top:6px;line-height:1.55;font-weight:400"></div></details>
       <label>Tipo
         <select id="pTipo"></select>
       </label>
@@ -872,7 +874,7 @@ function abrirModal(p){
   editando = p; novaFoto = null; removerFoto = false;
   $("#mTitulo").textContent = p ? "Editar produto" : "Novo produto";
   $("#btnExcluir").classList.toggle("oculto", !p);
-  $("#pNome").value = p?.nome || ""; $("#pDesc").value = p?.descricao || ""; $("#pDescConta").textContent = `${$("#pDesc").value.length}/4000`; montarSelTipo(p?.tipo || tiposLoja()[0]?.id); montarSelColecao(p?.colecao || "");
+  $("#pNome").value = p?.nome || ""; $("#pDesc").value = p?.descricao || ""; $("#pDescConta").textContent = `${$("#pDesc").value.length}/4000`; prevDesc(); montarSelTipo(p?.tipo || tiposLoja()[0]?.id); montarSelColecao(p?.colecao || "");
   $("#pPreco").value = p?.preco ?? ""; $("#pDe").value = p?.de || ""; $("#pEstoque").value = p?.estoque ?? 0;
   $("#pVendidos").value = p?.vendidos ?? 0; $("#pPromoQtd").value = p?.promoQtd || ""; $("#pPromoPreco").value = p?.promoPreco || ""; $("#pEmoji").value = p?.emoji || ""; $("#pCor").value = p?.cor || "#f1ebff";
   $("#pChav").checked = !p?.semChaveiro; $("#pNovo").checked = !!p?.novo; $("#pDestaque").checked = !!p?.destaque; $("#pFoto").value = ""; $("#pFotoUrl").value = p?.foto || "";
@@ -920,7 +922,24 @@ function modoEncomenda(){
 }
 $("#pEnc").onchange = modoEncomenda;
 
-$("#pDesc").addEventListener("input", e => $("#pDescConta").textContent = `${e.target.value.length}/4000`);
+/* pré-visualização da descrição (mesma formatação da loja) */
+const escH = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function descHTML(t){
+  t = String(t||"");
+  // texto colado sem quebras de linha: quebra depois de "!", "?" ou "." quando a próxima frase vem grudada ou começa com emoji
+  if(!/\n/.test(t)) t = t.replace(/([.!?])\s*(?=\p{Extended_Pictographic}|[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])/gu, "$1\n")
+                      .split("\n").map(l => /^\p{Extended_Pictographic}/u.test(l.trim()) && /^.{0,60}:/u.test(l.trim()) && !/^⚠/.test(l.trim()) ? "* " + l.trim() : l).join("\n");
+  const linhas = t.split(/\r?\n/); let out = "", lista = false;
+  for(const l of linhas){
+    const m = l.match(/^\s*[*•-]\s+(.*)$/);
+    if(m){ if(!lista){ out += "<ul>"; lista = true; } out += `<li>${escH(m[1])}</li>`; continue; }
+    if(lista){ out += "</ul>"; lista = false; }
+    if(l.trim()) out += /[?:]$/.test(l.trim()) && l.trim().length < 60 ? `<h3 style="margin:14px 0 6px;font-size:1.05rem">${escH(l.trim())}</h3>` : `<p>${escH(l.trim())}</p>`;
+  }
+  return out + (lista ? "</ul>" : "");
+}
+const prevDesc = () => $("#pDescPrev").innerHTML = descHTML($("#pDesc").value) || "<i>Sem descrição</i>";
+$("#pDesc").addEventListener("input", e => { $("#pDescConta").textContent = `${e.target.value.length}/4000`; prevDesc(); });
 
 function montarCores(p){ $("#pCores").innerHTML = ""; (p?.cores || []).forEach(linhaCor); somaEstoqueCores(); }
 /* com cores, o estoque do produto é a soma das cores (campo fica travado) */

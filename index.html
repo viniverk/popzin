@@ -272,12 +272,12 @@
   .ck-op-txt small{color:var(--suave);font-size:.8rem}
   .ck-op-valor{font-weight:800;font-size:1.05rem;white-space:nowrap}
   @media(max-width:640px){.ck-veu{padding:0}.ck-caixa{border-radius:0;min-height:100%}.ck-grid .m3,.ck-grid .m2,.ck-grid .m4{grid-column:span 6}.ck-grid .m2.uf{grid-column:span 2}.ck-grid .m4.cid{grid-column:span 4}}
-  .pag-prod{position:fixed;inset:0;z-index:35;background:var(--fundo,#f6f2ff);overflow-y:auto;opacity:0;pointer-events:none;transition:opacity .2s}
-  .pag-prod.on{opacity:1;pointer-events:auto}
-  body.pp-aberta{overflow:hidden}
+  .pag-prod{display:none}
+  .pag-prod.on{display:block}
+  body.pp-aberta .wrap > :not(#catalogo):not(#pagProd){display:none!important}
   .pp-topo .btn{width:auto}
-  .pp-topo{position:sticky;top:0;z-index:2;background:rgba(246,242,255,.92);backdrop-filter:blur(8px);padding:12px 16px;border-bottom:1px solid var(--borda)}
-  .pp-corpo{max-width:1100px;margin:0 auto;padding:18px 16px 90px}
+  .pp-topo{padding:4px 0 12px}
+  .pp-corpo{padding:0 0 40px}
   .pp-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;align-items:start}
   .pp-foto{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:6rem}
   .pp-foto img{width:100%;height:100%;object-fit:cover}
@@ -302,7 +302,7 @@
   .pp-desc li{margin:4px 0}
   .card .foto img,.card .nome{cursor:pointer}
   .card .nome:hover{color:var(--cor);text-decoration:underline}
-  @media (max-width:820px){.pp-grid{grid-template-columns:1fr;gap:16px}.pp-corpo{padding:12px 12px 90px}.pp-info{padding:16px}}
+  @media (max-width:820px){.pp-grid{grid-template-columns:1fr;gap:16px}.pp-info{padding:16px}}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--texto);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;transition:.25s;z-index:60}
   .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
@@ -355,6 +355,10 @@
     </select>
     <input id="busca" type="search" placeholder="🔍 Buscar bichinho...">
   </div>
+  <section class="pag-prod" id="pagProd" aria-hidden="true" aria-label="Detalhes do produto">
+    <div class="pp-topo"><button type="button" class="btn sec" id="ppVoltar">← Voltar à loja</button></div>
+    <div class="pp-corpo" id="ppCorpo"></div>
+  </section>
   <div class="contagem" id="contagem"></div>
   <div class="grade" id="grade"></div>
 
@@ -405,10 +409,6 @@
 
 <!-- carrinho -->
 <div class="veu" id="veu"></div>
-<section class="pag-prod" id="pagProd" aria-hidden="true" role="dialog" aria-label="Detalhes do produto">
-  <div class="pp-topo"><button type="button" class="btn sec" id="ppVoltar">← Voltar à loja</button></div>
-  <div class="pp-corpo" id="ppCorpo"></div>
-</section>
 <aside class="gaveta" id="gaveta">
   <div class="g-topo"><h3 id="gTitulo">🛒 Seu carrinho</h3><button class="btn-icone" id="fechar">✕</button></div>
   <div class="g-itens" id="gItens"></div>
@@ -807,7 +807,11 @@ function addAoCarrinho(p, cor, c, qtd){
 /* ---------- página do produto (?p=ID): abre por cima da loja, com link próprio para compartilhar ---------- */
 const descPlana = t => String(t||"").replace(/^\s*[*•-]\s+/gm, "").replace(/\n{2,}/g, "\n");
 function descHTML(t){
-  const linhas = String(t||"").split(/\r?\n/); let out = "", lista = false;
+  t = String(t||"");
+  // texto colado sem quebras de linha: quebra depois de "!", "?" ou "." quando a próxima frase vem grudada ou começa com emoji
+  if(!/\n/.test(t)) t = t.replace(/([.!?])\s*(?=\p{Extended_Pictographic}|[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9])/gu, "$1\n")
+                      .split("\n").map(l => /^\p{Extended_Pictographic}/u.test(l.trim()) && /^.{0,60}:/u.test(l.trim()) && !/^⚠/.test(l.trim()) ? "* " + l.trim() : l).join("\n");
+  const linhas = t.split(/\r?\n/); let out = "", lista = false;
   for(const l of linhas){
     const m = l.match(/^\s*[*•-]\s+(.*)$/);
     if(m){ if(!lista){ out += "<ul>"; lista = true; } out += `<li>${escH(m[1])}</li>`; continue; }
@@ -822,14 +826,16 @@ function abrirProduto(id, semHistorico){
   ppAtual = p; ppCor = corInicial(p); ppQtd = 1; ppGi = 0;
   desenharProduto();
   $("#pagProd").classList.add("on"); $("#pagProd").setAttribute("aria-hidden","false"); document.body.classList.add("pp-aberta");
-  $("#pagProd").scrollTop = 0;
+  window.scrollTo({top: 0});
   document.title = `${p.nome} · PopZin`;
   if(!semHistorico){ history.pushState({p: id}, "", `?p=${id}`); ppEmpurrou = true; }
   registrar("visita", {produto: id});
 }
 function fecharProduto(semHistorico){
   if(!ppAtual) return;
+  const voltarPara = ppAtual.id;
   ppAtual = null; $("#pagProd").classList.remove("on"); $("#pagProd").setAttribute("aria-hidden","true"); document.body.classList.remove("pp-aberta");
+  requestAnimationFrame(() => document.querySelector(`.card[data-pid="${voltarPara}"]`)?.scrollIntoView({block:"center"}));
   document.title = tituloLoja;
   if(!semHistorico) history.replaceState({}, "", location.pathname);
   ppEmpurrou = false;
@@ -871,6 +877,11 @@ function desenharProduto(){
     ${p.descricao ? `<div class="pp-desc"><h2>Sobre o produto</h2>${descHTML(p.descricao)}</div>` : ""}`;
 }
 $("#ppVoltar").onclick = () => ppEmpurrou ? history.back() : fecharProduto();
+/* mexer nas categorias, filtros ou busca volta para o catálogo */
+const sairDoProduto = () => { if(ppAtual) fecharProduto(); };
+$("#abas").addEventListener("click", sairDoProduto, true);
+["#selColecao","#selOrdem","#busca"].forEach(s => $(s).addEventListener("input", sairDoProduto, true));
+document.querySelector("header .logo").addEventListener("click", sairDoProduto);
 $("#pagProd").addEventListener("click", async e => {
   const p = ppAtual; if(!p) return;
   const g = e.target.closest("[data-ppgal]"), f = e.target.closest("[data-ppfoto]"), c = e.target.closest("[data-ppcor]"), q = e.target.closest("[data-ppqtd]");
