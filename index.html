@@ -132,7 +132,8 @@
   }
   .card{background:var(--card);border-radius:var(--raio);border:1px solid var(--borda);overflow:hidden;display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
   .card:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(123,47,247,.15)}
-  .foto{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:4.5rem}
+  .foto{position:relative;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:4.5rem;overflow:hidden;min-height:0}
+  .foto > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .foto img{width:100%;height:100%;object-fit:cover}
   .gal-seta{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:30px;height:30px;border-radius:50%;border:0;background:rgba(255,255,255,.88);color:#2a1f4a;font-size:1.3rem;line-height:1;font-weight:800;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0 0 3px;opacity:0;transition:opacity .2s}
   .gal-ant{left:8px}.gal-prox{right:8px}
@@ -160,10 +161,16 @@
   @media (max-width:640px){.cor-bola{width:18px;height:18px}.cores{gap:5px}}
   .vendidos{position:absolute;left:8px;bottom:8px;background:rgba(11,16,48,.82);color:#fff;font-size:.75rem;font-weight:800;border-radius:999px;padding:4px 10px;backdrop-filter:blur(4px)}
   @media (max-width:640px){.vendidos{font-size:.65rem;padding:3px 7px;left:6px;bottom:6px}}
-  .info{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px;flex:1}
+  .info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;flex:1}
+  .mini-info{display:flex;flex-wrap:wrap;gap:4px;font-size:.72rem;color:var(--suave);font-weight:600}
+  .mini-info span{background:#f5f1fc;border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .mini-info .mi-combo{background:#fff4d6;color:#7a4a00}
+  .card .info > .btn{margin-top:8px;padding:9px 10px;font-size:.92rem}
+  .card .cores{margin:2px 0}
+  .card .cor-bola{width:18px;height:18px}
   .colecao{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);font-weight:700}
-  .nome{font-weight:700;font-size:1rem}
-  .precos{margin-top:auto;padding-top:6px}
+  .nome{font-weight:700;font-size:.98rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .precos{margin-top:auto;padding-top:4px;line-height:1.2}
   .de{text-decoration:line-through;color:var(--suave);font-size:.82rem;margin-right:4px}
   .preco{font-weight:800;font-size:1.15rem}
   .pix{font-size:.8rem;color:var(--cor2-esc);font-weight:700}
@@ -753,15 +760,12 @@ function card(p){
     <div class="info">
       <div class="colecao">${escH(p.colecao||"")}</div>
       <div class="nome" data-abrir="${p.id}" role="link" tabindex="0">${escH(p.nome)}</div>
-      ${p.descricao ? `<div class="desc" data-desc="${p.id}">${escH(descPlana(p.descricao))}</div><button type="button" class="desc-mais" data-abrir="${p.id}">ver detalhes →</button>` : ""}
       ${cs.length ? `<div class="cores" role="radiogroup" aria-label="Cor">${cs.map(c => `<button type="button" class="cor-bola${c.id===cAtual?" on":""}${semCor(c)?" esg":""}" data-cor="${p.id}:${c.id}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")}" ${semCor(c)?"disabled":""}></button>`).join("")}<span class="cor-nome" data-cor-nome="${p.id}">${escH(corDe(p,cAtual)?.nome||"")}</span></div>` : ""}
+      ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p)) ? `<div class="mini-info">${p.encomenda && prazoDe(p) ? `<span>🛠️ ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) ? `<span class="mi-combo">🔥 ${p.promoQtd}+ por ${brl(+p.promoPreco)}</span>` : ""}</div>` : ""}
       <div class="precos">
         ${p.de?`<span class="de">${brl(p.de)}</span>`:""}<span class="preco">${brl(p.preco)}</span>
         <div class="pix">${brl(pixDe(p.preco))} no Pix</div>
       </div>
-      ${p.encomenda ? `<div class="enc-info">🛠️ Feito sob encomenda${prazoDe(p) ? ` · produção em <b>${escH(prazoDe(p))}</b>` : ""}</div>` : ""}
-      ${!esg && temCombo(p) ? `<div class="combo">🔥 Leve ${p.promoQtd}+: <b>${brl(+p.promoPreco)}</b> cada</div>` : ""}
-      ${!esg && aceitaChav(p) ? `<label class="chav"><input type="checkbox" data-chav="${p.id}"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
       ${esg
         ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>`
         : `<button class="btn" data-add="${p.id}">Adicionar 🛒</button>`}
