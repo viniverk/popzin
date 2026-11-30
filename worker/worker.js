@@ -5,6 +5,7 @@
      POST /pix            cria o pedido + cobrança Pix no Mercado Pago
      POST /cartao         paga com cartão (token do formulário seguro do Mercado Pago)
      GET  /pedido/:id?t=  status do pedido para o cliente (link secreto)
+     POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
      (cron)               a cada 5 min: expira pedidos não pagos
@@ -33,6 +34,8 @@ export default {
         return json(await pagarCartao(req, env, url), 200, cors); }
       const m = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})$/);
       if (req.method === "GET" && m) return json(await statusPedido(m[1], url.searchParams.get("t") || "", env), 200, cors);
+      if (req.method === "POST" && url.pathname === "/buscar") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
+        return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
       if (url.pathname === "/webhook") {
         if (!(await assinaturaValida(req, url, env))) return new Response("assinatura inválida", { status: 401 });
@@ -352,6 +355,21 @@ async function pagarCartao(req, env, url) {
     mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
   if (pg.status === "approved") { const ped = await lerPedido(env, id); if (ped) await aplicarPagamento(env, ped, pg); }
   return { id, token, total, status: pg.status === "approved" ? "pago" : "analise", parcelas: cartaoInfo.parcelas };
+}
+
+/* "Acompanhe seu pedido": o cliente informa o número (ex.: PZMIK3X9A1B2) e o e-mail da compra.
+   Se os dois baterem, devolve o link secreto do pedido. Mesma resposta para "não existe" e "e-mail errado",
+   e no máximo 5 tentativas por minuto por IP (LIMITE_BUSCA), para ninguém sair adivinhando pedidos. */
+async function buscarPedido(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const id = String(b.id || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const email = String(b.email || "").trim().toLowerCase();
+  const naoAchou = erroPublico("Não encontramos um pedido com esse número e e-mail. Confira os dados (o número está no e-mail da compra).", 404);
+  if (!/^pz[a-z0-9]{6,38}$/.test(id) || !email.includes("@") || email.length > 120) throw naoAchou;
+  const ped = await lerPedido(env, id);
+  const t = ped?.doc.fields.token?.stringValue;
+  if (!ped || !t || String(ped.dados.cliente?.email || "").trim().toLowerCase() !== email) throw naoAchou;
+  return { id, t };
 }
 
 async function statusPedido(id, t, env) {

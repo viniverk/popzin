@@ -55,6 +55,11 @@
   .logo img{height:52px;width:auto;display:block}
   .acoes{display:flex;gap:8px}
   .btn-icone{background:var(--fundo);border:1px solid var(--borda);border-radius:999px;padding:8px 14px;font-weight:700;font-size:.95rem;color:var(--texto)}
+  a.btn-icone{text-decoration:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .acoes .btn-icone{white-space:nowrap}
+  .btn-pedido .curto{display:none}
+  @media (max-width:520px){.topo{padding:10px 12px;gap:8px}.logo img{height:42px}.acoes{gap:5px}.acoes .btn-icone{padding:7px 10px;font-size:.88rem}.btn-pedido .longo{display:none}.btn-pedido .curto{display:inline}}
+  @media (max-width:360px){.btn-pedido .curto{display:none}}
   .btn-icone b{background:var(--cor);color:#fff;border-radius:999px;padding:0 7px;margin-left:4px;font-size:.8rem}
 
   .atalhos{max-width:1200px;margin:auto;display:flex;gap:8px;overflow-x:auto;padding:0 18px 12px}
@@ -333,6 +338,7 @@
   <div class="topo">
     <a class="logo" href="#"><img src="img/marca/logo-texto.webp" alt="PopZin"></a>
     <div class="acoes">
+      <a class="btn-icone btn-pedido" href="pedido.html" title="Acompanhe seu pedido">📦 <span class="longo">Meu pedido</span><span class="curto">Pedido</span></a>
       <button class="btn-icone" id="btnFavs">🤍 <span id="nFavs">0</span></button>
       <button class="btn-icone" id="btnCarrinho">🛒 Carrinho <b id="nCarrinho">0</b></button>
     </div>
@@ -400,6 +406,7 @@
     <a href="#" id="lnkVip">💬 Grupo VIP no WhatsApp</a>
     <a href="#" id="lnkInsta" target="_blank" rel="noopener">📸 Instagram</a>
     <a href="#sobre">Sobre nós</a>
+    <a href="pedido.html">📦 Acompanhe seu pedido</a>
     <a href="admin.html">🔒 Área do lojista</a>
     <a href="termos.html">Termos e trocas</a>
     <a href="politica.html">Privacidade e cookies</a>

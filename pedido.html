@@ -34,6 +34,12 @@
   .btn.sec{background:#fff;color:var(--texto);border:1px solid var(--borda)}
   .aviso{background:#fff4d6;border-radius:12px;padding:12px;font-size:.92rem}
   .erro{background:#fdecec;color:#b33;border-radius:12px;padding:12px}
+  .busca{display:grid;gap:12px;margin-top:12px}
+  .busca label{display:grid;gap:4px;font-size:.8rem;font-weight:700;color:var(--suave)}
+  .busca input{border:1px solid var(--borda);border-radius:10px;padding:11px;font-family:inherit;font-size:1rem;color:var(--texto);width:100%}
+  .busca input:focus{outline:2px solid rgba(123,47,247,.35);border-color:var(--cor)}
+  .busca .btn{padding:12px 16px;font-size:1rem}
+  .busca .btn[disabled]{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
@@ -42,7 +48,8 @@
 <script src="config.js?v=9"></script>
 <script>
 const API = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
-const q = new URLSearchParams(location.search), id = q.get("id"), t = q.get("t");
+const q = new URLSearchParams(location.search);
+let id = q.get("id"), t = q.get("t");
 const brl = v => (+v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dataBR = iso => iso ? new Date(iso).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "";
@@ -53,9 +60,41 @@ const PASSOS = [
   ["enviado","📦","Enviado","A caminho do seu endereço"],
   ["entregue","🏠","Entregue","Aproveite! 🐾"],
 ];
+/* "Acompanhe seu pedido": número + e-mail da compra → o servidor devolve o link secreto */
+function formBusca(el, erro = ""){
+  el.innerHTML = `
+    <div class="cartao">
+      <h1>📦 Acompanhe seu pedido</h1>
+      <p class="sub">Digite o número do pedido e o e-mail usado na compra. O número está no e-mail de confirmação (começa com <b>PZ</b>).</p>
+      ${erro ? `<div class="erro" style="margin-top:12px">${esc(erro)}</div>` : ""}
+      <form class="busca" id="fBusca" novalidate>
+        <label>Número do pedido<input name="num" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="44" placeholder="PZ…" value="${esc(q.get("n") || "")}"></label>
+        <label>E-mail da compra<input name="email" type="email" required autocomplete="email" maxlength="120" placeholder="voce@email.com"></label>
+        <button class="btn" type="submit">Ver meu pedido</button>
+      </form>
+      <p class="sub" style="margin-top:12px">Não acha o número? Fale com a gente pelo WhatsApp que a gente te ajuda. 💜</p>
+    </div>`;
+  const f = document.getElementById("fBusca");
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const num = f.num.value.trim(), email = f.email.value.trim();
+    if(!num || !email.includes("@")){ formBusca(el, "Preencha o número do pedido e o e-mail."); return; }
+    const bt = f.querySelector("button"); bt.disabled = true; bt.textContent = "Procurando…";
+    try{
+      if(!API) throw new Error("A consulta de pedidos está indisponível agora. Fale com a gente pelo WhatsApp.");
+      const r = await fetch(`${API}/buscar`, { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ id:num, email }) });
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok) throw new Error(j.erro || "Não encontramos esse pedido.");
+      id = j.id; t = j.t;
+      history.replaceState(null, "", `pedido.html?id=${encodeURIComponent(id)}&t=${encodeURIComponent(t)}`);
+      el.innerHTML = `<div class="cartao">Carregando seu pedido…</div>`;
+      carregar();
+    }catch(e){ formBusca(el, e.message); const g = document.getElementById("fBusca"); g.num.value = num; g.email.value = email; }
+  };
+}
 async function carregar(){
   const el = document.getElementById("conteudo");
-  if(!API || !id || !t){ el.innerHTML = `<div class="cartao erro">Link de pedido inválido. Use o link recebido ao finalizar a compra.</div>`; return; }
+  if(!id || !t){ formBusca(el); return; }
   try{
     const r = await fetch(`${API}/pedido/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`);
     const p = await r.json();
