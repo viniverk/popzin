@@ -67,10 +67,13 @@
   .car-slide{flex:0 0 100%;min-width:0}
   .carrossel .hero{margin:0;border-radius:0;min-height:100%;padding-bottom:40px}
   .car-arte{display:block;flex:0 0 100%;background:#07081d}
-  .car-arte{display:flex!important;align-items:center;justify-content:center}
-  .car-arte img{display:block;width:100%;height:100%;max-height:420px;object-fit:cover}
+  .car-arte{display:flex!important;align-items:center;justify-content:center;position:relative;overflow:hidden}
+  /* arte em qualquer formato aparece inteira; as sobras são preenchidas com a própria arte desfocada */
+  .car-arte::before{content:"";position:absolute;inset:-30px;background:var(--bg) center/cover no-repeat;filter:blur(26px) brightness(.55) saturate(1.2)}
+  .car-arte picture{position:relative;z-index:1}
+  .car-arte img{display:block;width:100%;height:100%;max-height:440px;object-fit:contain}
   .car-arte picture{display:block;width:100%;height:100%}
-  @media (max-width:640px){.car-arte img{object-fit:contain;height:auto}.car-arte.tem-cel img{object-fit:cover;height:100%;max-height:none}}
+  @media (max-width:640px){.car-arte picture{height:auto}.car-arte.tem-cel picture{height:100%}.car-arte img{height:auto}.car-arte.tem-cel img{object-fit:cover;height:100%;max-height:none}}
   .car-seta{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:#1a0b3d;font-size:1.7rem;font-weight:800;line-height:1;padding-bottom:4px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
   .car-ant{left:12px}.car-prox{right:12px}
   .car-seta:hover{background:var(--amarelo)}
@@ -552,7 +555,7 @@ function montarCarrossel(){
       ? `<div class="hero car-slide car-extra" aria-roledescription="slide">${img ? `<img src="${img}" alt="${escH(b.titulo)}" loading="lazy">` : ""}
           <div><h2 style="font-size:clamp(1.5rem,3.6vw,2.5rem);line-height:1.1">${escH(b.titulo)}</h2>${b.texto ? `<p>${escH(b.texto)}</p>` : ""}
           <a class="cta" ${alvo}>${escH(b.botao || "Ver agora")} →</a></div></div>`
-      : `<a class="car-slide car-arte car-extra${b.imagemCel ? " tem-cel" : ""}" ${alvo} aria-roledescription="slide" aria-label="Banner ${i+2}"><picture>${b.imagemCel ? `<source media="(max-width:640px)" srcset="${escH(b.imagemCel)}">` : ""}<img src="${img || escH(b.imagemCel||"")}" alt="Banner PopZin" loading="lazy"></picture></a>`);
+      : `<a class="car-slide car-arte car-extra${b.imagemCel ? " tem-cel" : ""}" ${alvo} style="--bg:url('${img.replace(/'/g,"%27")}')" aria-roledescription="slide" aria-label="Banner ${i+2}"><picture>${b.imagemCel ? `<source media="(max-width:640px)" srcset="${escH(b.imagemCel)}">` : ""}<img src="${img || escH(b.imagemCel||"")}" alt="Banner PopZin" loading="lazy"></picture></a>`);
   });
   carN = trilho.children.length;
   const multi = carN > 1;
