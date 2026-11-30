@@ -60,6 +60,10 @@ async function carregar(){
     const r = await fetch(`${API}/pedido/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`);
     const p = await r.json();
     if(!r.ok) throw new Error(p.erro || "Pedido não encontrado.");
+    if(p.entrega === "retirada"){
+      PASSOS[3] = ["enviado","🏪","Pronto para retirada", p.retiradaLocal || "Fale com a gente pelo WhatsApp para combinar o horário"];
+      PASSOS[4] = ["entregue","🏠","Retirado","Aproveite! 🐾"];
+    }
     if(p.pagamento === "cartao") PASSOS[0] = p.status === "aguardando"
       ? ["aguardando","🔎","Pagamento em análise","O Mercado Pago está analisando o pagamento com cartão"]
       : ["aguardando","🧾","Pedido recebido",`Pago no cartão${p.cartao?.parcelas > 1 ? ` em ${p.cartao.parcelas}x` : ""}`];

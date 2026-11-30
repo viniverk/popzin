@@ -260,6 +260,11 @@
   .ck-aguarde i{width:10px;height:10px;border-radius:50%;background:var(--cor2);animation:pulso 1s ease-in-out infinite}
   @keyframes pulso{50%{opacity:.25;transform:scale(.7)}}
   .ck-ok{font-size:3.5rem;line-height:1}
+  .ck-entrega{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ck-entrega label{display:flex;align-items:center;gap:8px;border:2px solid var(--borda);border-radius:14px;padding:10px 12px;cursor:pointer;font-weight:700;margin:0}
+  .ck-entrega label:has(input:checked){border-color:var(--cor);background:#faf7ff}
+  .ck-entrega input,.ck-aceite input{width:20px!important;height:20px;flex:0 0 auto;margin:0}
+  @media (max-width:640px){.ck-entrega{grid-template-columns:1fr}}
   .ck-recebedor{font-size:.82rem;line-height:1.4;background:#eef9f1;border:1px solid #cdebd6;color:#1d5a32;border-radius:12px;padding:8px 10px;text-align:left}
   .ck-parc{background:#faf7ff;border:1px solid var(--borda);border-radius:14px;padding:10px 14px}
   .ck-parc summary{cursor:pointer;font-weight:700;color:var(--cor)}
@@ -494,6 +499,9 @@ let estado = { tipo:"todos", colecao:"", ordem:"destaque", busca:"", soFavs:fals
 let carrinho = ler("popzin_carrinho", {});   // {id: qtd}
 let favs = ler("popzin_favs", []);
 let regiao = ler("popzin_regiao", "");
+const RET = "Retirar pessoalmente";                                      // opção de retirada (frete grátis)
+const retiradaOn = () => !!CONFIG.retiradaAtiva;
+const ehRetirada = () => retiradaOn() && regiao === RET;
 
 /* carrega dados publicados pelo painel (produtos.json / loja.json); se falhar, usa os exemplos acima */
 async function carregarJSON(arq){
@@ -564,7 +572,7 @@ async function iniciar(){
     if(p.encomenda) (p.cores||[]).forEach(c => c._enc = true); });
   carrinho = Object.fromEntries(Object.entries(carrinho).filter(([k]) => { const {id, cor} = lerChave(k), p = PRODUTOS.find(x => x.id === id);
     if(!p) return false; const cs = coresDe(p); return cs.length ? cs.some(c => c.id === cor && !semCor(c)) : !cor; }));
-  if(!CONFIG.fretes[regiao]) regiao = Object.keys(CONFIG.fretes)[0];
+  if(!CONFIG.fretes[regiao] && !(regiao === RET && retiradaOn())) regiao = Object.keys(CONFIG.fretes)[0];
   montarTela();
   montarCarrossel();
   { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `?p=${id}`); abrirProduto(id, true); } }
@@ -924,18 +932,20 @@ function atualizaCarrinho(){
       <div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>
     </div>`).join("");
   const sub = itens.reduce((s,i)=>s+i.un*i.q,0);
-  const gratis = sub >= CONFIG.freteGratisAcima;
+  const ret = ehRetirada();
+  const gratis = ret || sub >= CONFIG.freteGratisAcima;
   const frete = gratis ? 0 : CONFIG.fretes[regiao];
   const falta = CONFIG.freteGratisAcima - sub;
   const total = sub + frete;
   $("#gRodape").innerHTML = `
-    <div>${gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
-    <div class="barra"><i style="width:${Math.min(100,sub/CONFIG.freteGratisAcima*100)}%"></i></div>
-    <label>Região de entrega
-      <select id="selRegiao">${Object.keys(CONFIG.fretes).map(r=>`<option ${r===regiao?"selected":""}>${r}</option>`).join("")}</select>
+    <div>${ret ? "🏪 Retirada pessoalmente: sem frete!" : gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
+    ${ret ? "" : `<div class="barra"><i style="width:${Math.min(100,sub/CONFIG.freteGratisAcima*100)}%"></i></div>`}
+    <label>Entrega
+      <select id="selRegiao">${Object.keys(CONFIG.fretes).map(r=>`<option value="${escH(r)}" ${r===regiao?"selected":""}>📦 ${escH(r)}</option>`).join("")}${retiradaOn() ? `<option value="${RET}" ${ret?"selected":""}>🏪 Retirar pessoalmente (grátis)</option>` : ""}</select>
     </label>
+    ${ret && CONFIG.retiradaLocal ? `<div class="enc-info" style="color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal)}</div>` : ""}
     <div class="linha"><span>Subtotal</span><span>${brl(sub)}</span></div>
-    <div class="linha"><span>Frete</span><span>${gratis?"Grátis":brl(frete)}</span></div>
+    <div class="linha"><span>${ret ? "Retirada" : "Frete"}</span><span>${gratis?"Grátis":brl(frete)}</span></div>
     <div class="linha total"><span>Total</span><span>${brl(total)}</span></div>
     <div class="linha pix"><span>No Pix (${CONFIG.descontoPix*100}% off nos produtos)</span><span>${brl(pixDe(sub)+frete)}</span></div>
     <input id="obs" placeholder="Observação (cor, presente...)">
@@ -948,14 +958,14 @@ function atualizaCarrinho(){
   const montaLink = () => {
     const linhas = itens.map(({p,q,c,un,combo,corNome})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""} — ${brl(un*q)}`).join("\n");
     const obs = $("#obs").value.trim();
-    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\nFrete (${regiao}): ${gratis?"Grátis":brl(frete)}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
+    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
   if($("#pagarPix")) $("#pagarPix").onclick = () => abrirCheckout($("#obs").value.trim());
   $("#finalizar").onclick = () => registrarPedido({
     itens: itens.map(({p,q,c,un,combo,corNome}) => ({id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), q, chaveiro:c, combo:!!combo, un:+un.toFixed(2), ...(corNome ? {cor:corNome} : {})})),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
-    regiao, freteGratis: gratis, obs: $("#obs").value.trim().slice(0,300)
+    regiao: ret ? "Retirada pessoalmente" : regiao, freteGratis: gratis, ...(ret ? {entrega:"retirada"} : {}), obs: $("#obs").value.trim().slice(0,300)
   });
   $("#limpar").onclick = () => { carrinho={}; salvar("popzin_carrinho",carrinho); atualizaCarrinho(); };
 }
@@ -1025,7 +1035,7 @@ function fecharCheckout(){ clearInterval(ckTimer); clearInterval(ckPoll); desmon
 $("#ckFechar").onclick = fecharCheckout;
 
 function abrirCheckout(obs){
-  ckObs = obs || ""; abrir(false);
+  ckObs = obs || ""; ckEntrega = ehRetirada() ? "retirada" : "entrega"; abrir(false);
   $("#ck").classList.add("on"); $("#ck").setAttribute("aria-hidden","false");
   telaDados();
 }
@@ -1041,13 +1051,18 @@ function telaDados(erro){
       <label class="m3">WhatsApp<input name="telefone" required inputmode="tel" autocomplete="tel" value="${escH(d.telefone)}" placeholder="(47) 99999-9999"></label>
       <label class="m3">CPF <small style="font-weight:400">(exigido para o Pix)</small><input name="cpf" required inputmode="numeric" value="${escH(d.cpf)}" placeholder="000.000.000-00"></label>
       <div class="ck-sec" style="grid-column:span 6">📦 Entrega</div>
-      <label class="m2">CEP<input name="cep" required inputmode="numeric" autocomplete="postal-code" value="${escH(d.cep)}" placeholder="00000-000"></label>
-      <label class="m4">Rua<input name="rua" required autocomplete="address-line1" value="${escH(d.rua)}"></label>
-      <label class="m2">Número<input name="numero" required value="${escH(d.numero)}"></label>
-      <label class="m4">Complemento<input name="complemento" value="${escH(d.complemento)}" placeholder="opcional"></label>
-      <label class="m3">Bairro<input name="bairro" value="${escH(d.bairro)}"></label>
-      <label class="m2 cid m4">Cidade<input name="cidade" required value="${escH(d.cidade)}"></label>
-      <label class="m2 uf" style="grid-column:span 1">UF<select name="uf" required><option value=""></option>${UFS.map(u=>`<option ${u===d.uf?"selected":""}>${u}</option>`).join("")}</select></label>
+      ${retiradaOn() ? `<div class="ck-entrega" style="grid-column:span 6">
+        <label><input type="radio" name="entrega" value="entrega" ${ckEntrega !== "retirada" ? "checked" : ""}> <span>📦 Receber em casa</span></label>
+        <label><input type="radio" name="entrega" value="retirada" ${ckEntrega === "retirada" ? "checked" : ""}> <span>🏪 Retirar pessoalmente <b>(frete grátis)</b></span></label>
+      </div>
+      <div class="ck-retinfo enc-info" style="grid-column:span 6;color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal || "Combinamos o local e o horário pelo WhatsApp depois do pagamento.")}</div>` : ""}
+      <label class="m2 ck-end">CEP<input name="cep" required inputmode="numeric" autocomplete="postal-code" value="${escH(d.cep)}" placeholder="00000-000"></label>
+      <label class="m4 ck-end">Rua<input name="rua" required autocomplete="address-line1" value="${escH(d.rua)}"></label>
+      <label class="m2 ck-end">Número<input name="numero" required value="${escH(d.numero)}"></label>
+      <label class="m4 ck-end">Complemento<input name="complemento" value="${escH(d.complemento)}" placeholder="opcional"></label>
+      <label class="m3 ck-end">Bairro<input name="bairro" value="${escH(d.bairro)}"></label>
+      <label class="m2 cid m4 ck-end">Cidade<input name="cidade" required value="${escH(d.cidade)}"></label>
+      <label class="m2 uf ck-end" style="grid-column:span 1">UF<select name="uf" required><option value=""></option>${UFS.map(u=>`<option ${u===d.uf?"selected":""}>${u}</option>`).join("")}</select></label>
       <div id="ckResumo" class="ck-resumo" style="grid-column:span 6"></div>
       <label class="ck-aceite" style="grid-column:span 6;color:var(--suave);font-weight:400"><span style="display:flex;gap:8px"><input type="checkbox" name="aceite" required ${d.nome?"checked":""}> <span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">termos e a política de trocas</a> e a <a href="politica.html" target="_blank" rel="noopener">política de privacidade</a>. Meus dados são usados só para este pedido e a entrega.</span></span></label>
       <button class="btn" type="submit" style="grid-column:span 6">Continuar para o pagamento →</button>
@@ -1062,10 +1077,19 @@ function telaDados(erro){
     try{ const r = await fetch(`https://viacep.com.br/ws/${c}/json/`); const j = await r.json();
       if(!j.erro){ f.rua.value = j.logradouro || f.rua.value; f.bairro.value = j.bairro || f.bairro.value; f.cidade.value = j.localidade || f.cidade.value; f.uf.value = j.uf || f.uf.value; resumo(); f.numero.focus(); } }catch(e){}
   });
-  f.uf.onchange = resumo; resumo();
+  f.uf.onchange = resumo;
+  /* entrega x retirada: esconde o endereço e tira a obrigatoriedade */
+  const modoEntrega = () => {
+    const ret = f.entrega?.value === "retirada"; ckEntrega = ret ? "retirada" : "entrega";
+    f.querySelectorAll(".ck-end").forEach(l => { l.style.display = ret ? "none" : ""; l.querySelectorAll("input,select").forEach(i => { if(i.dataset.req === undefined) i.dataset.req = i.required ? "1" : ""; i.required = !ret && i.dataset.req === "1"; }); });
+    const info = f.querySelector(".ck-retinfo"); if(info) info.style.display = ret ? "" : "none";
+    resumo();
+  };
+  f.querySelectorAll('[name="entrega"]').forEach(r => r.onchange = modoEntrega);
+  modoEntrega();
   f.onsubmit = async e => {
     e.preventDefault();
-    const dados = Object.fromEntries(new FormData(f)); delete dados.aceite;
+    const dados = Object.fromEntries(new FormData(f)); delete dados.aceite; delete dados.entrega;
     const falta = [...f.querySelectorAll("[required]")].find(el => el.type==="checkbox" ? !el.checked : !el.value.trim());
     if(falta){ falta.focus(); return toast(falta.type==="checkbox" ? "Aceite a política de privacidade" : "Preencha os campos obrigatórios"); }
     salvar("popzin_cliente", dados);
@@ -1073,11 +1097,11 @@ function telaDados(erro){
     temCartao() ? telaEscolha() : gerarPix();
   };
 }
-let ckCliente = null;
+let ckCliente = null, ckEntrega = "";
 const itensPedido = () => itensCarrinho().map(i => ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
 function totaisCheckout(uf){
-  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.un*i.q,0);
-  const reg = uf ? regiaoPorUF(uf) : regiao, gratis = sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
+  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.un*i.q,0), ret = ckEntrega === "retirada";
+  const reg = ret ? "retirada" : uf ? regiaoPorUF(uf) : regiao, gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   return {sub, frete, gratis, reg, pix: pixDe(sub)+frete, cartao: sub+frete};
 }
 async function gerarPix(){
@@ -1085,7 +1109,7 @@ async function gerarPix(){
   $("#ckCorpo").innerHTML = `<div class="ck-pix"><div class="ck-aguarde"><i></i> Gerando o seu Pix…</div></div>`;
   try{
     const r = await fetch(`${API}/pix`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, obs: ckObs, itens: itensPedido() })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido() })});
     const j = await r.json().catch(() => ({}));
     if(!r.ok) throw new Error(j.erro || "Não foi possível gerar o Pix.");
     salvar("popzin_ultimo_pedido", {id:j.id, t:j.token});
@@ -1111,7 +1135,7 @@ function telaEscolha(){
       <span class="ck-op-txt"><b>Cartão de crédito ou débito</b><small>${mx > 1 ? `Em até ${mx}x no crédito` : "À vista"} · ambiente seguro do Mercado Pago</small></span>
       <span class="ck-op-valor">${brl(t.cartao)}</span>
     </button>
-    <div style="font-size:.8rem;color:var(--suave);text-align:center">Frete ${t.gratis ? "grátis" : `${brl(t.frete)} (${escH(t.reg)})`} já incluído.</div>
+    <div style="font-size:.8rem;color:var(--suave);text-align:center">${ckEntrega === "retirada" ? "🏪 Retirada pessoalmente (sem frete)." : `Frete ${t.gratis ? "grátis" : `${brl(t.frete)} (${escH(t.reg)})`} já incluído.`}</div>
     <button class="btn sec" type="button" id="opVoltar">← Voltar aos meus dados</button>`;
   $("#opPix").onclick = gerarPix;
   $("#opCartao").onclick = telaCartao;
@@ -1177,7 +1201,7 @@ async function telaCartao(){
           if(tsTok === ""){ $("#ckErroCartao").innerHTML = `<div class="ck-erro">Aguarde a verificação de segurança (logo acima do formulário) e clique em Pagar de novo.</div>`; return reject(); }
           try{
             const r = await fetch(`${API}/cartao`, {method:"POST", headers:{"Content-Type":"application/json"},
-              body: JSON.stringify({ cliente: ckCliente, obs: ckObs, itens: itensPedido(), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
+              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
             resetTurnstile();
             const j = await r.json().catch(() => ({}));
             if(!r.ok) throw new Error(j.erro || "Pagamento não aprovado.");
@@ -1224,11 +1248,11 @@ function telaAnalise(p){
 function resumo(){
   const f = $("#ckForm"); if(!f) return;
   const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.un*i.q,0);
-  const uf = f.uf.value, reg = uf ? regiaoPorUF(uf) : regiao;
-  const gratis = sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
+  const ret = ckEntrega === "retirada", uf = f.uf.value, reg = uf ? regiaoPorUF(uf) : regiao;
+  const gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   $("#ckResumo").innerHTML = `
     ${itens.map(i => `<div class="linha"><span>${i.q}× ${escH(i.p.nome)}${i.corNome?` (${escH(i.corNome)})`:""}${i.p.encomenda?" 🛠️":""}${i.c?" 🔑":""}</span><span>${brl(i.un*i.q)}</span></div>`).join("")}
-    <div class="linha"><span>Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}</span><span>${gratis ? "Grátis" : brl(frete)}</span></div>
+    <div class="linha"><span>${ret ? "🏪 Retirada pessoalmente" : `Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}`}</span><span>${gratis ? "Grátis" : brl(frete)}</span></div>
     <div class="linha pix"><span>Desconto Pix (${Math.round(CONFIG.descontoPix*100)}% nos produtos)</span><span>− ${brl(sub*CONFIG.descontoPix)}</span></div>
     <div class="linha total"><b>Total no Pix</b><b>${brl(pixDe(sub)+frete)}</b></div>
     ${temCartao() ? `<div class="linha" style="color:var(--suave)"><span>No cartão (${maxParcelas() > 1 ? `até ${maxParcelas()}x` : "à vista"})</span><span>${brl(sub+frete)}</span></div>` : ""}

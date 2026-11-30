@@ -173,7 +173,7 @@ function regiaoPorUF(fretes, uf) {
 }
 // estoque de uma cor: número cadastrado; cores antigas sem número seguem só o estoque do produto
 const estoqueCor = c => c.esgotado ? 0 : (c.estoque === undefined || c.estoque === null || c.estoque === "" ? Infinity : Math.max(0, +c.estoque || 0));
-function calcular(itensPedidos, produtos, cfg, uf) {
+function calcular(itensPedidos, produtos, cfg, uf, retirada) {
   if (!Array.isArray(itensPedidos) || !itensPedidos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
   const porProduto = {}, porCor = {};
@@ -210,8 +210,8 @@ function calcular(itensPedidos, produtos, cfg, uf) {
     itens.push({ id: +p.id, nome: p.nome + (cor ? ` — ${cor}` : ""), q, chaveiro: chav, combo, un, ...(cor ? { cor, corId } : {}), ...(enc ? { encomenda: true } : {}) });
   }
   const sub = r2(itens.reduce((s, i) => s + i.un * i.q, 0));
-  const regiao = regiaoPorUF(cfg.fretes, uf);
-  const freteGratis = sub >= (+cfg.freteGratisAcima || Infinity);
+  const regiao = retirada ? "Retirada pessoalmente" : regiaoPorUF(cfg.fretes, uf);
+  const freteGratis = retirada || sub >= (+cfg.freteGratisAcima || Infinity);
   const frete = freteGratis ? 0 : r2(+(cfg.fretes || {})[regiao] || 0);
   const desconto = +cfg.descontoPix || 0;
   const total = r2(sub + frete);
@@ -242,7 +242,8 @@ function lerCliente(b) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cliente.email)) throw erroPublico("E-mail inválido.");
   if (!cpfValido(cliente.cpf)) throw erroPublico("CPF inválido.");
   if (cliente.telefone.length < 10) throw erroPublico("Telefone inválido.");
-  if (cliente.cep.length !== 8 || !cliente.rua || !cliente.numero || !cliente.cidade || cliente.uf.length !== 2) throw erroPublico("Endereço incompleto.");
+  // retirada pessoalmente: não precisa de endereço
+  if (b.entrega !== "retirada" && (cliente.cep.length !== 8 || !cliente.rua || !cliente.numero || !cliente.cidade || cliente.uf.length !== 2)) throw erroPublico("Endereço incompleto.");
   return cliente;
 }
 /* dados extras que aumentam a aprovação no Mercado Pago (itens, comprador, entrega) */
@@ -251,8 +252,8 @@ function infoAdicional(calc, cliente) {
   return {
     items: calc.itens.map(i => ({ id: String(i.id), title: i.nome + (i.chaveiro ? " + chaveiro" : ""), quantity: i.q, unit_price: i.un, category_id: "toys" })),
     payer: { first_name: nome1, last_name: resto.join(" "), phone: { area_code: cliente.telefone.slice(0, 2), number: cliente.telefone.slice(2) },
-             address: { zip_code: cliente.cep, street_name: cliente.rua, street_number: cliente.numero } },
-    shipments: { receiver_address: { zip_code: cliente.cep, state_name: cliente.uf, city_name: cliente.cidade, street_name: cliente.rua, street_number: cliente.numero } },
+             ...(cliente.cep ? { address: { zip_code: cliente.cep, street_name: cliente.rua, street_number: cliente.numero } } : {}) },
+    ...(cliente.cep ? { shipments: { receiver_address: { zip_code: cliente.cep, state_name: cliente.uf, city_name: cliente.cidade, street_name: cliente.rua, street_number: cliente.numero } } } : {}),
   };
 }
 
@@ -262,7 +263,9 @@ async function criarPix(req, env, url) {
   const cliente = lerCliente(b);
 
   const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf);
+  const retirada = b.entrega === "retirada";
+  if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada);
 
   const id = "pz" + Date.now().toString(36) + hex(2);
   const token = hex(12);
@@ -283,7 +286,7 @@ async function criarPix(req, env, url) {
   });
   const td = pg.point_of_interaction?.transaction_data || {};
   const dados = { id, origem: "site", criado: agora.toISOString(), expiraEm: expira.toISOString(), pagamento: "pix", mpId: String(pg.id),
-                  cliente, obs: so(b.obs, 300), ...calc, total: calc.totalPix, totalSemPix: calc.total,
+                  cliente, obs: so(b.obs, 300), ...(retirada ? { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) } : {}), ...calc, total: calc.totalPix, totalSemPix: calc.total,
                   qr: td.qr_code || "", qrImg: td.qr_code_base64 || "", ticket: td.ticket_url || "", historico: [{ status: "aguardando", em: agora.toISOString() }] };
   await fs(env, `/pedidos?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: camposPedido(dados, "aguardando", {
     expira: { timestampValue: expira.toISOString() }, mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
@@ -313,7 +316,9 @@ async function pagarCartao(req, env, url) {
   await conferirBloqueio(env, req);
   const cliente = lerCliente(b);
   const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf);
+  const retirada = b.entrega === "retirada";
+  if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada);
   const total = calc.total;                                    // cartão: sem o desconto do Pix
   const maxParc = Math.max(1, Math.min(12, +cfg.maxParcelas || 6));
   const parcelas = Math.max(1, Math.min(maxParc, Math.floor(+b.cartao.installments || 1)));
@@ -342,7 +347,7 @@ async function pagarCartao(req, env, url) {
 
   const cartaoInfo = { bandeira: pg.payment_method_id, tipo: pg.payment_type_id, parcelas: pg.installments || parcelas, final: pg.card?.last_four_digits || "" };
   const dados = { id, origem: "site", criado: agora.toISOString(), pagamento: "cartao", mpId: String(pg.id), cartao: cartaoInfo,
-                  cliente, obs: so(b.obs, 300), ...calc, total, totalSemPix: total, historico: [{ status: "aguardando", em: agora.toISOString() }] };
+                  cliente, obs: so(b.obs, 300), ...(retirada ? { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) } : {}), ...calc, total, totalSemPix: total, historico: [{ status: "aguardando", em: agora.toISOString() }] };
   await fs(env, `/pedidos?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: camposPedido(dados, "aguardando", {
     mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
   if (pg.status === "approved") { const ped = await lerPedido(env, id); if (ped) await aplicarPagamento(env, ped, pg); }
@@ -358,7 +363,7 @@ async function statusPedido(id, t, env) {
     id, status: ped.status, criado: d.criado, expiraEm: d.expiraEm, total: d.total, frete: d.frete, regiao: d.regiao,
     itens: (d.itens || []).map(i => ({ nome: i.nome, q: i.q, chaveiro: i.chaveiro, un: i.un })),
     rastreio: d.rastreio || "", historico: d.historico || [], primeiroNome: (d.cliente?.nome || "").split(" ")[0],
-    pagamento: d.pagamento || "pix", cartao: d.cartao ? { parcelas: d.cartao.parcelas, final: d.cartao.final, tipo: d.cartao.tipo } : null,
+    pagamento: d.pagamento || "pix", entrega: d.entrega || "", retiradaLocal: d.retiradaLocal || "", cartao: d.cartao ? { parcelas: d.cartao.parcelas, final: d.cartao.final, tipo: d.cartao.tipo } : null,
     ...(ped.status === "aguardando" ? { qr: d.qr, qrImg: d.qrImg } : {}),
   };
 }
@@ -472,8 +477,11 @@ const TEXTOS = {
   entregue:  ["🏠 Pedido entregue", "Seu pedido foi entregue. Esperamos que você ame seus bichinhos! 🐾"],
   cancelado: ["Pedido cancelado", "Seu pedido foi cancelado. Se tiver qualquer dúvida, é só responder este e-mail ou falar com a gente pelo WhatsApp."],
 };
+const textosDe = (status, d) => d.entrega === "retirada" && status === "enviado"
+  ? ["🏪 Seu pedido está pronto para retirada", `Seu pedido já pode ser retirado!${d.retiradaLocal ? ` ${d.retiradaLocal}` : ""} Fale com a gente pelo WhatsApp para combinar o horário.`]
+  : d.entrega === "retirada" && status === "entregue" ? ["🏠 Pedido retirado", "Seu pedido foi retirado. Esperamos que você ame seus bichinhos! 🐾"] : TEXTOS[status];
 function htmlEmail(env, d, token, status) {
-  const [titulo, texto] = TEXTOS[status];
+  const [titulo, texto] = textosDe(status, d);
   const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/+$/, "");
   const link = `${site}/pedido.html?id=${encodeURIComponent(d.id)}&t=${encodeURIComponent(token)}`;
   const nome = escE((d.cliente?.nome || "").split(" ")[0]);
@@ -491,7 +499,7 @@ function htmlEmail(env, d, token, status) {
 ${rastreio}
 <a href="${link}" style="display:inline-block;background:#7b2ff7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Acompanhar meu pedido</a>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px">${itens}
-<tr><td style="padding:6px 0">Frete</td><td style="padding:6px 0;text-align:right">${d.frete ? brlE(d.frete) : "Grátis"}</td></tr>
+<tr><td style="padding:6px 0">${d.entrega === "retirada" ? "🏪 Retirada pessoalmente" : "Frete"}</td><td style="padding:6px 0;text-align:right">${d.frete ? brlE(d.frete) : "Grátis"}</td></tr>
 <tr><td style="padding:6px 0"><b>Total</b></td><td style="padding:6px 0;text-align:right"><b>${brlE(d.total)}</b></td></tr></table>
 <p style="color:#77729a;font-size:12px;margin-top:20px">Guarde este e-mail: pelo botão acima você acompanha o andamento a qualquer momento.</p>
 </td></tr>
@@ -503,8 +511,8 @@ async function enviarEmailStatus(env, d, token, status) {
   const { html, link } = htmlEmail(env, d, token, status);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `${d.id}-${chaveEmailDe(status, d)}` },
-    body: JSON.stringify({ from: env.EMAIL_DE || "PopZin <pedidos@popzin.com.br>", to: [d.cliente.email], subject: `${TEXTOS[status][0]} — pedido ${d.id.toUpperCase()}`,
-      html, text: `${TEXTOS[status][0]}\n\n${TEXTOS[status][1]}\n\nAcompanhe seu pedido: ${link}${status === "enviado" && d.rastreio ? `\nRastreio: ${d.rastreio}` : ""}` }),
+    body: JSON.stringify({ from: env.EMAIL_DE || "PopZin <pedidos@popzin.com.br>", to: [d.cliente.email], subject: `${textosDe(status, d)[0]} — pedido ${d.id.toUpperCase()}`,
+      html, text: `${textosDe(status, d)[0]}\n\n${textosDe(status, d)[1]}\n\nAcompanhe seu pedido: ${link}${status === "enviado" && d.rastreio ? `\nRastreio: ${d.rastreio}` : ""}` }),
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return true;
@@ -523,7 +531,7 @@ async function avisarDono(env, d) {
     <h2 style="color:#7b2ff7;margin:0 0 6px">🎉 Novo pedido pago!</h2>
     <p style="margin:0 0 14px">Pedido <b>${escE(d.id.toUpperCase())}</b> · ${forma} · <b>${brlE(d.total)}</b></p>
     <table style="width:100%;border-collapse:collapse;background:#faf7ff;border-radius:10px">${linhas}
-      <tr><td style="padding:4px 8px">Frete</td><td style="padding:4px 8px;text-align:right">${d.frete ? brlE(d.frete) : "Grátis"}</td></tr></table>
+      <tr><td style="padding:4px 8px">${d.entrega === "retirada" ? "🏪 RETIRADA PESSOALMENTE" : "Frete"}</td><td style="padding:4px 8px;text-align:right">${d.frete ? brlE(d.frete) : "Grátis"}</td></tr></table>
     <p style="margin:14px 0 4px"><b>${escE(c.nome)}</b> · ${escE(c.telefone)}<br>${escE(c.rua)}, ${escE(c.numero)}${c.complemento ? " - " + escE(c.complemento) : ""} · ${escE(c.bairro)}<br>${escE(c.cidade)}/${escE(c.uf)} · CEP ${escE(c.cep)}</p>
     ${d.obs ? `<p style="background:#fff6d6;padding:8px;border-radius:8px">📝 ${escE(d.obs)}</p>` : ""}
     <p><a href="${painel}" style="background:#7b2ff7;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir o painel</a></p></div>`;
