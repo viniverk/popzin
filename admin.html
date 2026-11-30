@@ -45,6 +45,13 @@
   .barra input{flex:1;min-width:200px}
   .filtros-prod select{width:auto;min-width:150px;flex:0 1 auto;padding:9px 10px}
   .filtros-prod select.on{border-color:var(--cor);background:#f3edff;font-weight:700}
+  .col-custo{display:none}
+  body.ver-custo .col-custo{display:table-cell}
+  .filtros-prod .ver-custo-chk{display:inline-flex!important;flex:0 0 auto;width:auto;flex-direction:row;align-items:center;gap:6px;font-weight:700;font-size:.88rem;color:var(--texto);cursor:pointer;white-space:nowrap;margin:0}
+  .filtros-prod .ver-custo-chk input{width:auto!important;min-width:0!important;margin:0;flex:0 0 auto!important}
+  .margem{display:block;font-size:.75rem;font-weight:700}
+  .margem.boa{color:#2e9e5b} .margem.media{color:#b35c00} .margem.ruim{color:#c62828}
+  .cartao-lucro .aviso-custo{margin-top:8px}
   th.ord{cursor:pointer;user-select:none;white-space:nowrap}
   th.ord:hover{color:var(--cor)}
   th.ord::after{content:" ↕";opacity:.35}
@@ -212,13 +219,14 @@
           <option value="sem">⛔ Esgotados</option>
           <option value="enc">🛠️ Só encomenda</option>
         </select>
+        <label class="ver-custo-chk"><input type="checkbox" id="chkCusto"> 💰 Mostrar custo</label>
         <span id="contProd" class="ajuda" style="margin:0"></span>
         <button class="btn sec oculto" id="btnLimparF" type="button">✕ Limpar filtros</button>
       </div>
       <div class="ajuda" id="avisoTempo" style="margin-bottom:10px">Depois de salvar, o site leva cerca de 1 minuto para atualizar no GitHub Pages.</div>
       <div id="importar" class="cartao oculto" style="margin-bottom:14px;max-width:none"></div>
       <table>
-        <thead><tr><th></th><th class="ord" data-ord="nome">Produto</th><th class="col-tipo ord" data-ord="tipo">Tipo</th><th class="col-colecao ord" data-ord="colecao">Coleção</th><th class="ord" data-ord="preco">Preço</th><th class="col-estoque ord" data-ord="estoque">Estoque</th><th class="col-ativo" title="Desmarque para esconder o produto da loja sem excluir">👁️<span class="so-pc"> No site</span></th><th class="col-lanc" title="Marque para o produto aparecer no botão Lançamentos da loja">🚀<span class="so-pc"> Lançamento</span></th><th></th></tr></thead>
+        <thead><tr><th></th><th class="ord" data-ord="nome">Produto</th><th class="col-tipo ord" data-ord="tipo">Tipo</th><th class="col-colecao ord" data-ord="colecao">Coleção</th><th class="col-custo ord" data-ord="custo">Custo</th><th class="ord" data-ord="preco">Preço</th><th class="col-estoque ord" data-ord="estoque">Estoque</th><th class="col-ativo" title="Desmarque para esconder o produto da loja sem excluir">👁️<span class="so-pc"> No site</span></th><th class="col-lanc" title="Marque para o produto aparecer no botão Lançamentos da loja">🚀<span class="so-pc"> Lançamento</span></th><th></th></tr></thead>
         <tbody id="tabela"></tbody>
       </table>
     </section>
@@ -233,6 +241,11 @@
         <span class="ajuda">Suas próprias visitas (logado no painel) não são contadas.</span>
       </div>
       <div class="kpis" id="vKpis"></div>
+      <div class="cartao larga cartao-lucro"><h3>💰 Custo, lucro e margem <small style="font-weight:600;color:var(--suave);font-size:.75rem">(pedidos pagos ou enviados)</small></h3>
+        <div class="kpis" id="vLucroKpis" style="margin-bottom:6px"></div>
+        <div class="duas" style="margin-top:6px"><div><b style="font-size:.85rem">Lucro por produto</b><div id="vLucroProd"></div></div><div><b style="font-size:.85rem">Margem por produto</b><div id="vMargemProd"></div></div></div>
+        <div class="ajuda aviso-custo" id="vLucroAviso"></div>
+      </div>
       <div class="cartao larga"><h3>Visitas e pedidos por dia</h3><div id="vGrafico"></div></div>
       <div class="duas">
         <div class="cartao larga"><h3>🏆 Mais pedidos</h3><div id="vTopPedidos"></div></div>
@@ -426,6 +439,7 @@
       </label>
       <label>Preço (R$)<input id="pPreco" type="number" step="0.01" min="0" required></label>
       <label>Preço "de" (opcional)<input id="pDe" type="number" step="0.01" min="0"></label>
+      <label>💰 Preço de custo (R$) — só no painel<input id="pCusto" type="number" step="0.01" min="0" placeholder="filamento + energia + embalagem…"><small id="pMargem" class="ajuda" style="margin:2px 0 0"></small></label>
       <label>Estoque<input id="pEstoque" type="number" min="0" value="0"></label>
       <label>Vendidos (aparece na foto; soma sozinho ao marcar pedido pago)<input id="pVendidos" type="number" min="0" value="0"></label>
       <label>🔥 Combo: a partir de (un.)<input id="pPromoQtd" type="number" min="0" step="1" placeholder="ex.: 3 (vazio = sem combo)"></label>
@@ -712,6 +726,7 @@ async function entrarNoPainel(){
   try{
     produtos = await BD.lerProdutos();
     loja = (await BD.lerLoja()) || {...PADRAO_LOJA};
+    await carregarCustos();
     renderTabela(); preencherLoja();
     if(modoFB && !produtos.length) mostrarImportar();
   }catch(e){
@@ -880,7 +895,20 @@ $("#tQuadro").onclick = async e => {
 let ordem = (() => { try{ return JSON.parse(localStorage.getItem("popzin_adm_ordem")) || {col:"", dir:1}; }catch(e){ return {col:"", dir:1}; } })();
 const nomeTipo = p => tiposLoja().find(t => t.id === p.tipo)?.nome || p.tipo || "";
 const estoqueNum = p => p.encomenda ? Infinity : (+p.estoque || 0);   // "sob encomenda" fica depois de todos no crescente
-const VALOR_ORD = { nome: p => p.nome || "", tipo: nomeTipo, colecao: p => p.colecao || "", preco: p => +p.preco || 0, estoque: estoqueNum };
+/* preço de custo: fica na coleção "custos" (só admin lê), nunca no produto, que é público */
+let custos = {}, custosOk = true;
+const custoDe = id => custos[+id] > 0 ? +custos[+id] : null;
+function margemHTML(custo, preco){
+  if(!(custo > 0) || !(preco > 0)) return "";
+  const m = (preco - custo) / preco * 100;
+  return `<span class="margem ${m >= 50 ? "boa" : m >= 25 ? "media" : "ruim"}" title="Lucro de ${brl(preco - custo)} por unidade">margem ${m.toFixed(0)}%</span>`;
+}
+async function carregarCustos(){
+  if(!modoFB) return;
+  try{ custos = {}; (await fsListar("custos")).forEach(c => { if(c && c.id != null) custos[+c.id] = +c.custo || 0; }); custosOk = true; }
+  catch(e){ custosOk = false; console.warn("custos:", e.message); }
+}
+const VALOR_ORD = { nome: p => p.nome || "", tipo: nomeTipo, colecao: p => p.colecao || "", custo: p => custoDe(p.id) ?? -1, preco: p => +p.preco || 0, estoque: estoqueNum };
 function montarFiltrosProd(){
   const opcoes = (sel, primeiro, itens) => { const atual = sel.value;
     sel.innerHTML = `<option value="">${primeiro}</option>` + itens.map(([v,n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join("");
@@ -914,6 +942,7 @@ function renderTabela(){
       <td><b>${esc(p.nome)}</b><small class="tipo-mob" style="display:none;color:var(--suave)">${(t => t ? `${esc(t.emoji||"")} ${esc(t.nome)}` : esc(p.tipo||""))(tiposLoja().find(t => t.id === p.tipo))}</small><br>${p.novo?'<span class="pill" style="background:#3b0f8c">🚀 LANÇAMENTO</span>':''}${p.destaque?'<span class="pill" style="background:var(--cor)">DESTAQUE</span>':''}${p.ativo===false?'<span class="pill" style="background:#6b6478">🙈 FORA DO SITE</span>':''}${p.encomenda?'<span class="pill" style="background:#ff8a00">SOB ENCOMENDA</span>':!+p.estoque?'<span class="pill esg">ESGOTADO</span>':''}</td>
       <td class="col-tipo">${(t => t ? `${esc(t.emoji||"")} ${esc(t.nome)}` : esc(p.tipo||"—"))(tiposLoja().find(t => t.id === p.tipo))}</td>
       <td class="col-colecao">${esc(p.colecao||"")}</td>
+      <td class="col-custo">${custoDe(p.id) ? `${brl(custoDe(p.id))}${margemHTML(custoDe(p.id), +p.preco)}` : `<small style="color:var(--suave)">—</small>`}</td>
       <td>${brl(p.preco)}${+p.de?`<br><s style="color:var(--suave);font-size:.8rem">${brl(p.de)}</s>`:""}</td>
       <td class="col-estoque">${p.encomenda ? `<span style="color:#b35c00;font-weight:700">🛠️ Encomenda</span>` : +p.estoque||0}${!p.encomenda && (p.cores||[]).length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${p.cores.map(c => `<span title="${esc(c.nome)}" style="display:inline-flex;align-items:center;gap:3px;font-size:.72rem;color:${(c.esgotado||+c.estoque===0)?"#c62828":"var(--suave)"}"><i style="width:10px;height:10px;border-radius:50%;background:${esc(c.hex||"#ccc")};display:inline-block;box-shadow:0 0 0 1px #ddd"></i>${c.esgotado ? 0 : (c.estoque ?? "?")}</span>`).join("")}</div>` : ""}</td>
       <td class="col-ativo"><label class="lanc-chk ativo-chk" title="${p.ativo === false ? "Escondido da loja" : "Aparece na loja"}"><input type="checkbox" data-ativo="${p.id}" ${p.ativo === false ? "" : "checked"} aria-label="Mostrar no site: ${esc(p.nome)}"></label></td>
@@ -924,6 +953,11 @@ function renderTabela(){
 }
 $("#filtro").oninput = renderTabela;
 ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).onchange = renderTabela);
+try{ $("#chkCusto").checked = localStorage.getItem("popzin_adm_custo") === "1"; }catch(e){}
+document.body.classList.toggle("ver-custo", $("#chkCusto").checked);
+$("#chkCusto").onchange = () => { document.body.classList.toggle("ver-custo", $("#chkCusto").checked);
+  try{ localStorage.setItem("popzin_adm_custo", $("#chkCusto").checked ? "1" : "0"); }catch(e){}
+  if($("#chkCusto").checked && !custosOk) toast("Para ver e salvar custos, publique as regras novas do Firestore (bloco custos).", true); };
 $("#btnLimparF").onclick = () => { $("#filtro").value = ""; ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).value = ""); renderTabela(); };
 document.querySelectorAll("th.ord").forEach(th => th.onclick = () => {
   const c = th.dataset.ord;
@@ -949,12 +983,17 @@ $("#tabela").addEventListener("change", async e => {
 $("#tabela").onclick = e => { const b = e.target.closest("[data-editar]"); if(b) abrirModal(produtos.find(p=>p.id==b.dataset.editar)); };
 $("#btnNovo").onclick = () => abrirModal(null);
 
+function atualizarMargem(){
+  const c = +$("#pCusto").value, pr = +$("#pPreco").value;
+  $("#pMargem").innerHTML = c > 0 && pr > 0 ? `Lucro de <b>${brl(pr - c)}</b> por unidade · ${margemHTML(c, pr).replace('class="margem', 'style="display:inline" class="margem')}` : "";
+}
+$("#pCusto").oninput = atualizarMargem; $("#pPreco").addEventListener("input", atualizarMargem);
 function abrirModal(p){
   editando = p; novaFoto = null; removerFoto = false;
   $("#mTitulo").textContent = p ? "Editar produto" : "Novo produto";
   $("#btnExcluir").classList.toggle("oculto", !p);
   $("#pNome").value = p?.nome || ""; $("#pDesc").value = p?.descricao || ""; $("#pDescConta").textContent = `${$("#pDesc").value.length}/4000`; prevDesc(); montarSelTipo(p?.tipo || tiposLoja()[0]?.id); montarSelColecao(p?.colecao || "");
-  $("#pPreco").value = p?.preco ?? ""; $("#pDe").value = p?.de || ""; $("#pEstoque").value = p?.estoque ?? 0;
+  $("#pPreco").value = p?.preco ?? ""; $("#pDe").value = p?.de || ""; $("#pCusto").value = p ? (custoDe(p.id) ?? "") : ""; atualizarMargem(); $("#pEstoque").value = p?.estoque ?? 0;
   $("#pVendidos").value = p?.vendidos ?? 0; $("#pPromoQtd").value = p?.promoQtd || ""; $("#pPromoPreco").value = p?.promoPreco || ""; $("#pEmoji").value = p?.emoji || ""; $("#pCor").value = p?.cor || "#f1ebff";
   $("#pChav").checked = !p?.semChaveiro; $("#pNovo").checked = !!p?.novo; $("#pDestaque").checked = !!p?.destaque; $("#pFoto").value = ""; $("#pFotoUrl").value = p?.foto || "";
   $("#pEnc").checked = !!p?.encomenda; $("#pPrazo").value = p?.prazo || ""; modoEncomenda();
@@ -1113,7 +1152,16 @@ $("#formProduto").onsubmit = async e => {
     const i = produtos.findIndex(x => x.id == id);
     if(i >= 0) produtos[i] = p; else produtos.push(p);
     if(fotoAntiga && fotoAntiga !== p.foto) BD.apagarFoto(fotoAntiga).catch(()=>{});
-    renderTabela(); fecharModal(); toast(BD.aviso);
+    let avisoCusto = "";
+    const novoCusto = Math.max(0, Math.round((+$("#pCusto").value || 0) * 100) / 100);
+    if(modoFB && novoCusto !== (custoDe(id) || 0)){
+      try{
+        if(novoCusto > 0) await fs(`custos/${+id}`, {method:"PATCH", body:docJSON({id:+id, custo:novoCusto, atualizado:Date.now()})});
+        else await fs(`custos/${+id}`, {method:"DELETE"});
+        custos[+id] = novoCusto; custosOk = true;
+      }catch(e){ avisoCusto = /403|permiss/i.test(e.message) ? "Produto salvo, mas o custo não: publique as regras novas do Firestore (bloco custos)." : "Produto salvo, mas o custo não: " + e.message; }
+    }
+    renderTabela(); fecharModal(); avisoCusto ? toast(avisoCusto, true) : toast(BD.aviso);
   }catch(err){ toast(err.message, true); }
   b.disabled = false; b.textContent = "Salvar";
 };
@@ -1125,6 +1173,7 @@ $("#btnExcluir").onclick = async () => {
   b.disabled = true;
   try{
     await BD.excluirProduto(editando);
+    if(modoFB && custoDe(editando.id)) fs(`custos/${+editando.id}`, {method:"DELETE"}).then(() => delete custos[+editando.id]).catch(()=>{});
     if(editando.foto) BD.apagarFoto(editando.foto).catch(()=>{});
     produtos = produtos.filter(x => x.id != editando.id); renderTabela(); fecharModal(); toast("Produto excluído.");
   }catch(err){ toast(err.message, true); }
@@ -1257,6 +1306,36 @@ function desenharVendas(){
     kpi("Confirmados", confirmados.length, "pagos ou enviados") +
     kpi("Faturamento", brl(fat), "só confirmados") +
     kpi("Ticket médio", brl(ticket), confirmados.length ? "dos confirmados" : "dos pedidos");
+
+  // custo, lucro e margem — receita dos produtos = total pago − frete (o desconto do Pix já está no total)
+  // custo de cada item: o gravado no pedido na hora da compra; se não tiver, o custo atual do produto
+  let receita = 0, custoTot = 0, receitaComCusto = 0, semCusto = 0; const porProd = {};
+  confirmados.forEach(p => {
+    const itens = p.itens || [], bruto = itens.reduce((s,i) => s + (+i.un||0) * (+i.q||0), 0);
+    const recProd = Math.max(0, (+p.total||0) - (+p.frete||0)), fator = bruto > 0 ? recProd / bruto : 1;   // espalha descontos (Pix, combo) entre os itens
+    receita += recProd;
+    itens.forEach(i => {
+      const q = +i.q||0, rec = (+i.un||0) * q * fator, cu = i.custoUn > 0 ? +i.custoUn : custoDe(i.id);
+      const nome = String(i.nome||"").split(" — ")[0];
+      if(!(cu > 0)){ semCusto += q; return; }
+      custoTot += cu * q; receitaComCusto += rec;
+      const r = porProd[nome] ||= {rec:0, custo:0, q:0}; r.rec += rec; r.custo += cu * q; r.q += q;
+    });
+  });
+  const lucro = receitaComCusto - custoTot, margem = receitaComCusto > 0 ? lucro / receitaComCusto * 100 : 0;
+  $("#vLucroKpis").innerHTML =
+    kpi("Receita dos produtos", brl(receita), "sem o frete") +
+    kpi("Custo dos produtos", brl(custoTot), "custo × quantidade") +
+    kpi("Lucro bruto", `<span style="color:${lucro >= 0 ? "#2e9e5b" : "#c62828"};display:inline;font-size:inherit">${brl(lucro)}</span>`, "receita − custo") +
+    kpi("Margem", receitaComCusto > 0 ? margem.toFixed(1).replace(".",",") + "%" : "—", "lucro ÷ receita");
+  const pl = Object.entries(porProd).map(([n,r]) => [n, r.rec - r.custo, r.rec > 0 ? (r.rec - r.custo) / r.rec * 100 : 0]);
+  $("#vLucroProd").innerHTML = rankHTML(pl.map(x => [x[0], x[1]]).sort((a,b) => b[1]-a[1]), v => brl(v));
+  $("#vMargemProd").innerHTML = rankHTML(pl.map(x => [x[0], x[2]]).sort((a,b) => b[1]-a[1]), v => v.toFixed(0) + "%");
+  $("#vLucroAviso").innerHTML = [
+    !custosOk ? "⚠️ Não consegui ler os custos: publique as regras novas do Firestore (bloco <b>custos</b>)." : "",
+    semCusto ? `⚠️ ${semCusto} item(ns) vendido(s) sem preço de custo cadastrado ficaram fora do lucro e da margem. Cadastre em Produtos → Editar → 💰 Preço de custo.` : "",
+    "Não desconta as taxas do Mercado Pago (Pix ~1%, cartão ~5% ou mais com parcelas) nem o custo do envio."
+  ].filter(Boolean).join("<br>");
 
   // gráfico por dia (barras = visitas, pontos = pedidos)
   const dd = []; for(let i=0;i<dias;i++){ const d = new Date(desde); d.setDate(d.getDate()+i); dd.push(diaKey(d)); }

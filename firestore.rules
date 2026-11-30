@@ -53,6 +53,11 @@ service cloud.firestore {
       allow read, write: if ehAdmin();
     }
 
+    // preço de custo dos produtos (aba Produtos e Vendas do painel): só administradores — visitante NUNCA lê
+    match /custos/{id} {
+      allow read, write: if ehAdmin();
+    }
+
     // qualquer outra coisa: bloqueado
     match /{documento=**} {
       allow read, write: if false;
