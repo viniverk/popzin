@@ -337,7 +337,6 @@
       <button class="btn-icone" id="btnCarrinho">🛒 Carrinho <b id="nCarrinho">0</b></button>
     </div>
   </div>
-  <nav class="atalhos" id="atalhos"></nav>
 </header>
 
 <div class="wrap">
@@ -648,9 +647,6 @@ $("#promoTitulo").textContent = CONFIG.faixaTitulo || `🚚 Frete GRÁTIS para t
 $("#promoSub").textContent = CONFIG.faixaSub || `Abaixo disso: ${freteTxt} · Pronta entrega sai em até 24h úteis`;
 $("#promo").style.display = CONFIG.faixaOcultar ? "none" : "";
 const prazo = (CONFIG.prazoEncomenda||"").trim();
-$("#atalhos").innerHTML = ATALHOS.map((a,i) => {
-  const ehEnc = i === 0 && prazo, msg = ehEnc ? `${a.msg} (vi que o prazo é de ${prazo})` : a.msg;
-  return `<a href="${a.vip ? CONFIG.linkGrupoVip : wa(msg)}" target="_blank" rel="noopener">${a.txt}${ehEnc?`<span class="tag-prazo">⏱ ${prazo}</span>`:""}${a.breve?'<span class="tag-breve">EM BREVE</span>':''}</a>`; }).join("");
 $("#lnkVip").href = CONFIG.linkGrupoVip;
 $("#lnkInsta").href = CONFIG.instagram || "#";
 $("#ano").textContent = new Date().getFullYear();
