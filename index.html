@@ -181,6 +181,9 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
   .card .cor-bola{width:18px;height:18px}
   .colecao{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);font-weight:700}
   .nome{font-weight:700;font-size:.98rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  body.sem-precos #btnCarrinho, body.sem-precos #gaveta, body.sem-precos #barraFrete, body.sem-precos .btn-pedido{display:none!important}
+  .preco-breve{display:inline-block;font-weight:800;color:var(--cor);background:rgba(123,47,247,.1);border-radius:99px;padding:5px 12px;font-size:.85rem}
+  .btn.em-breve{background:#ece6fb;color:var(--cor);cursor:default;box-shadow:none}
   .precos{margin-top:auto;padding-top:4px;line-height:1.2}
   .de{text-decoration:line-through;color:var(--suave);font-size:.82rem;margin-right:4px}
   .preco{font-weight:800;font-size:1.15rem}
@@ -663,6 +666,7 @@ $("#lnkVip").href = CONFIG.linkGrupoVip;
 $("#lnkInsta").href = CONFIG.instagram || "#";
 $("#ano").textContent = new Date().getFullYear();
 if(CONFIG.whatsapp){ $("#zapFlut").href = wa("Olá! Vim pelo site da PopZin e tenho uma dúvida 😊"); $("#zapFlut").style.display = ""; }
+document.body.classList.toggle("sem-precos", semPrecos());
 montarDepos();
 montarSobre();
 montarFiltros();
@@ -770,8 +774,11 @@ const qtdNoCarrinho = id => Object.entries(carrinho).reduce((s,[k,q]) => s + (le
 const temCombo = p => +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
 const precoBase = (p, qtd) => temCombo(p) && qtd >= +p.promoQtd ? +p.promoPreco : p.preco;
 
+/* "Esconder preços" (aba Loja do painel): a loja vira só vitrine — sem preços, carrinho ou compras */
+const semPrecos = () => !!CONFIG.precosOcultos;
+const PRECO_BREVE = `<div class="precos"><span class="preco-breve">✨ Preço em breve</span></div>`;
 function card(p){
-  const off = p.de ? Math.round((1-p.preco/p.de)*100) : 0;
+  const off = p.de && !semPrecos() ? Math.round((1-p.preco/p.de)*100) : 0;
   const cs = coresDe(p), cAtual = corInicial(p), foto = fotoDe(p, cAtual);
   const esg = !p.encomenda && !p.estoque;
   const selo = esg ? `<span class="selo esgot">ESGOTADO</span>` : p.novo ? `<span class="selo novo">${escH(String(CONFIG.lancSelo || "").trim() || "🚀 LANÇAMENTO")}</span>` : p.encomenda ? `<span class="selo enc">SOB ENCOMENDA</span>` : off ? `<span class="selo">-${off}%</span>` : "";
@@ -787,12 +794,12 @@ function card(p){
       <div class="colecao">${escH(p.colecao||"")}</div>
       <div class="nome" data-abrir="${p.id}" role="link" tabindex="0">${escH(p.nome)}</div>
       ${cs.length ? `<div class="cores" role="radiogroup" aria-label="Cor">${cs.map(c => `<button type="button" class="cor-bola${c.id===cAtual?" on":""}${semCor(c)?" esg":""}" data-cor="${p.id}:${c.id}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")}" ${semCor(c)?"disabled":""}></button>`).join("")}<span class="cor-nome" data-cor-nome="${p.id}">${escH(corDe(p,cAtual)?.nome||"")}</span></div>` : ""}
-      ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p)) ? `<div class="mini-info">${p.encomenda && prazoDe(p) ? `<span>🛠️ ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) ? `<span class="mi-combo">🔥 ${p.promoQtd}+ por ${brl(+p.promoPreco)}</span>` : ""}</div>` : ""}
-      <div class="precos">
+      ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p) && !semPrecos()) ? `<div class="mini-info">${p.encomenda && prazoDe(p) ? `<span>🛠️ ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) && !semPrecos() ? `<span class="mi-combo">🔥 ${p.promoQtd}+ por ${brl(+p.promoPreco)}</span>` : ""}</div>` : ""}
+      ${semPrecos() ? PRECO_BREVE : `<div class="precos">
         ${p.de?`<span class="de">${brl(p.de)}</span>`:""}<span class="preco">${brl(p.preco)}</span>
         <div class="pix">${brl(pixDe(p.preco))} no Pix</div>
-      </div>
-      ${esg
+      </div>`}
+      ${semPrecos() ? `<button class="btn em-breve" type="button" disabled>Em breve ✨</button>` : esg
         ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>`
         : `<button class="btn" data-add="${p.id}">Adicionar 🛒</button>`}
     </div>
@@ -833,6 +840,7 @@ $("#grade").onclick = e => {
 $("#grade").addEventListener("keydown", e => { const ab = e.target.closest("[data-abrir]"); if(ab && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); abrirProduto(+ab.dataset.abrir); } });
 /* adiciona ao carrinho respeitando estoque (por cor) — usado no card e na página do produto */
 function addAoCarrinho(p, cor, c, qtd){
+  if(semPrecos()) return 0;
   let n = 0;
   for(let i = 0; i < qtd; i++){ if(!podeMais(p, cor)) break; const k = chave(p.id, c, cor); carrinho[k] = (carrinho[k]||0) + 1; n++; }
   if(!n){ toast(cor && qtdNoCarrinho(p.id) < p.estoque ? `Acabou o estoque da cor ${corDe(p,cor)?.nome} — escolha outra cor` : "Estoque máximo atingido"); return 0; }
@@ -895,14 +903,14 @@ function desenharProduto(){
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           ${p.novo ? `<span class="selo novo" style="position:static">${escH(String(CONFIG.lancSelo||"").trim() || "🚀 LANÇAMENTO")}</span>` : ""}
           ${esg ? `<span class="selo esgot" style="position:static">ESGOTADO</span>` : p.encomenda ? `<span class="selo enc" style="position:static">SOB ENCOMENDA</span>` : ""}
-          ${off ? `<span class="selo" style="position:static">-${off}%</span>` : ""}
+          ${off && !semPrecos() ? `<span class="selo" style="position:static">-${off}%</span>` : ""}
           ${+p.vendidos > 0 ? `<span class="selo" style="position:static;background:#2a1f4a">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
         </div>
-        <div class="precos">${p.de?`<span class="de">${brl(p.de)}</span> `:""}<span class="preco">${brl(p.preco)}</span><div class="pix">${brl(pixDe(p.preco))} no Pix</div></div>
-        ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p)) ? `<div class="mini-info" style="font-size:.8rem">${p.encomenda && prazoDe(p) ? `<span>🛠️ Produção em ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) ? `<span class="mi-combo">🔥 Leve ${p.promoQtd}+ por ${brl(+p.promoPreco)} cada</span>` : ""}</div>` : ""}
+        ${semPrecos() ? PRECO_BREVE : `<div class="precos">${p.de?`<span class="de">${brl(p.de)}</span> `:""}<span class="preco">${brl(p.preco)}</span><div class="pix">${brl(pixDe(p.preco))} no Pix</div></div>`}
+        ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p) && !semPrecos()) ? `<div class="mini-info" style="font-size:.8rem">${p.encomenda && prazoDe(p) ? `<span>🛠️ Produção em ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) && !semPrecos() ? `<span class="mi-combo">🔥 Leve ${p.promoQtd}+ por ${brl(+p.promoPreco)} cada</span>` : ""}</div>` : ""}
         ${cs.length ? `<div><b style="font-size:.9rem">Cor: ${escH(corDe(p,ppCor)?.nome||"")}</b><div class="cores">${cs.map(c => `<button type="button" class="cor-bola${c.id===ppCor?" on":""}${semCor(c)?" esg":""}" data-ppcor="${escH(c.id)}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")};width:30px;height:30px" ${semCor(c)?"disabled":""}></button>`).join("")}</div></div>` : ""}
-        ${!esg && aceitaChav(p) ? `<label class="chav"><input type="checkbox" id="ppChav"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
-        ${esg ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>` : `
+        ${!esg && aceitaChav(p) && !semPrecos() ? `<label class="chav"><input type="checkbox" id="ppChav"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
+        ${semPrecos() ? `<button class="btn em-breve" type="button" disabled>Em breve ✨</button>` : esg ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>` : `
           <div class="pp-qtd"><span>Quantidade</span><button type="button" data-ppqtd="-1" aria-label="Menos">−</button><b id="ppQtdN">${ppQtd}</b><button type="button" data-ppqtd="1" aria-label="Mais">+</button></div>
           <div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}
         <div class="pp-compart">
@@ -1064,6 +1072,7 @@ function fecharCheckout(){ clearInterval(ckTimer); clearInterval(ckPoll); desmon
 $("#ckFechar").onclick = fecharCheckout;
 
 function abrirCheckout(obs){
+  if(semPrecos()) return;
   ckObs = obs || ""; ckEntrega = ehRetirada() ? "retirada" : "entrega"; abrir(false);
   $("#ck").classList.add("on"); $("#ck").setAttribute("aria-hidden","false");
   telaDados();

@@ -177,6 +177,7 @@ function regiaoPorUF(fretes, uf) {
 // estoque de uma cor: número cadastrado; cores antigas sem número seguem só o estoque do produto
 const estoqueCor = c => c.esgotado ? 0 : (c.estoque === undefined || c.estoque === null || c.estoque === "" ? Infinity : Math.max(0, +c.estoque || 0));
 function calcular(itensPedidos, produtos, cfg, uf, retirada) {
+  if (cfg.precosOcultos) throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
   if (!Array.isArray(itensPedidos) || !itensPedidos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
   const porProduto = {}, porCor = {};
