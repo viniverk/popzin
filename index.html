@@ -272,6 +272,37 @@
   .ck-op-txt small{color:var(--suave);font-size:.8rem}
   .ck-op-valor{font-weight:800;font-size:1.05rem;white-space:nowrap}
   @media(max-width:640px){.ck-veu{padding:0}.ck-caixa{border-radius:0;min-height:100%}.ck-grid .m3,.ck-grid .m2,.ck-grid .m4{grid-column:span 6}.ck-grid .m2.uf{grid-column:span 2}.ck-grid .m4.cid{grid-column:span 4}}
+  .pag-prod{position:fixed;inset:0;z-index:35;background:var(--fundo,#f6f2ff);overflow-y:auto;opacity:0;pointer-events:none;transition:opacity .2s}
+  .pag-prod.on{opacity:1;pointer-events:auto}
+  body.pp-aberta{overflow:hidden}
+  .pp-topo .btn{width:auto}
+  .pp-topo{position:sticky;top:0;z-index:2;background:rgba(246,242,255,.92);backdrop-filter:blur(8px);padding:12px 16px;border-bottom:1px solid var(--borda)}
+  .pp-corpo{max-width:1100px;margin:0 auto;padding:18px 16px 90px}
+  .pp-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;align-items:start}
+  .pp-foto{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;font-size:6rem}
+  .pp-foto img{width:100%;height:100%;object-fit:cover}
+  .pp-miniaturas{display:flex;gap:8px;margin-top:10px;overflow-x:auto}
+  .pp-miniaturas button{width:68px;height:68px;flex:0 0 auto;border-radius:12px;border:2px solid transparent;padding:0;overflow:hidden;background:#fff;cursor:pointer}
+  .pp-miniaturas button.on{border-color:var(--cor)}
+  .pp-miniaturas img{width:100%;height:100%;object-fit:cover}
+  .pp-info{display:grid;gap:12px;background:#fff;border:1px solid var(--borda);border-radius:22px;padding:20px}
+  .pp-info h1{margin:0;font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.15}
+  .pp-info .preco{font-size:1.8rem}
+  .pp-qtd{display:flex;align-items:center;gap:10px}
+  .pp-qtd button{width:38px;height:38px;border-radius:12px;border:1px solid var(--borda);background:#fff;font-size:1.2rem;font-weight:800}
+  .pp-qtd b{min-width:28px;text-align:center;font-size:1.1rem}
+  .pp-acoes{display:grid;gap:8px}
+  .pp-acoes .btn{width:100%;padding:14px;font-size:1.05rem}
+  .pp-compart{display:flex;gap:8px;flex-wrap:wrap}
+  .pp-compart a,.pp-compart button{font-size:.85rem;padding:8px 12px}
+  .pp-desc{background:#fff;border:1px solid var(--borda);border-radius:22px;padding:22px;margin-top:22px;line-height:1.6;color:var(--texto)}
+  .pp-desc h2{margin:0 0 10px;font-size:1.2rem}
+  .pp-desc p{margin:0 0 10px}
+  .pp-desc ul{margin:0 0 12px;padding-left:20px}
+  .pp-desc li{margin:4px 0}
+  .card .foto img,.card .nome{cursor:pointer}
+  .card .nome:hover{color:var(--cor);text-decoration:underline}
+  @media (max-width:820px){.pp-grid{grid-template-columns:1fr;gap:16px}.pp-corpo{padding:12px 12px 90px}.pp-info{padding:16px}}
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--texto);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;transition:.25s;z-index:60}
   .toast.on{transform:translateX(-50%) translateY(0)}
 </style>
@@ -374,6 +405,10 @@
 
 <!-- carrinho -->
 <div class="veu" id="veu"></div>
+<section class="pag-prod" id="pagProd" aria-hidden="true" role="dialog" aria-label="Detalhes do produto">
+  <div class="pp-topo"><button type="button" class="btn sec" id="ppVoltar">← Voltar à loja</button></div>
+  <div class="pp-corpo" id="ppCorpo"></div>
+</section>
 <aside class="gaveta" id="gaveta">
   <div class="g-topo"><h3 id="gTitulo">🛒 Seu carrinho</h3><button class="btn-icone" id="fechar">✕</button></div>
   <div class="g-itens" id="gItens"></div>
@@ -532,6 +567,7 @@ async function iniciar(){
   if(!CONFIG.fretes[regiao]) regiao = Object.keys(CONFIG.fretes)[0];
   montarTela();
   montarCarrossel();
+  { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `?p=${id}`); abrirProduto(id, true); } }
   render();
   registrarVisita();
 }
@@ -652,7 +688,6 @@ function render(){
   const disp = p => p.encomenda || p.estoque > 0 ? 0 : 1;
   lista.sort((a,b)=>(b.novo?1:0)-(a.novo?1:0) || disp(a)-disp(b) || ord(a,b));
 
-  requestAnimationFrame(() => document.querySelectorAll("#grade [data-desc]").forEach(d => { const b = d.nextElementSibling; if(b) b.hidden = d.scrollHeight <= d.clientHeight + 2; }));
   $("#contagem").textContent = estado.soFavs ? `🤍 Seus favoritos: ${lista.length}` : `${lista.length} bichinho(s)`;
   $("#grade").innerHTML = lista.length ? lista.map(card).join("") :
     `<div class="vazio">${estado.soFavs ? "Você ainda não favoritou nenhum bichinho 🤍" : "Nenhum bichinho encontrado com esses filtros 🐾"}
@@ -701,16 +736,16 @@ function card(p){
   const selo = esg ? `<span class="selo esgot">ESGOTADO</span>` : p.novo ? `<span class="selo novo">${escH(String(CONFIG.lancSelo || "").trim() || "🚀 LANÇAMENTO")}</span>` : p.encomenda ? `<span class="selo enc">SOB ENCOMENDA</span>` : off ? `<span class="selo">-${off}%</span>` : "";
   return `<div class="card" data-pid="${p.id}">
     <div class="foto" style="background:${p.cor||'#f5eee9'}">
-      ${foto ? `<img src="${mini(foto)}" alt="${p.nome}" loading="lazy" data-foto-de="${p.id}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" data-orig="${foto}">` : (p.emoji||'🐾')}
+      ${foto ? `<img src="${mini(foto)}" alt="${escH(p.nome)}" loading="lazy" data-foto-de="${p.id}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" data-orig="${foto}">` : (p.emoji||'🐾')}
       ${selo}
       ${pontosGal(galeriaDe(p, cAtual).length)}
       <button class="fav" data-fav="${p.id}" title="Favoritar">${favs.includes(p.id)?"❤️":"🤍"}</button>
       ${+p.vendidos > 0 ? `<span class="vendidos">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
     </div>
     <div class="info">
-      <div class="colecao">${p.colecao}</div>
-      <div class="nome">${p.nome}</div>
-      ${p.descricao ? `<div class="desc" data-desc="${p.id}">${escH(p.descricao)}</div><button type="button" class="desc-mais" data-descmais="${p.id}" hidden>ver mais</button>` : ""}
+      <div class="colecao">${escH(p.colecao||"")}</div>
+      <div class="nome" data-abrir="${p.id}" role="link" tabindex="0">${escH(p.nome)}</div>
+      ${p.descricao ? `<div class="desc" data-desc="${p.id}">${escH(descPlana(p.descricao))}</div><button type="button" class="desc-mais" data-abrir="${p.id}">ver detalhes →</button>` : ""}
       ${cs.length ? `<div class="cores" role="radiogroup" aria-label="Cor">${cs.map(c => `<button type="button" class="cor-bola${c.id===cAtual?" on":""}${semCor(c)?" esg":""}" data-cor="${p.id}:${c.id}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")}" ${semCor(c)?"disabled":""}></button>`).join("")}<span class="cor-nome" data-cor-nome="${p.id}">${escH(corDe(p,cAtual)?.nome||"")}</span></div>` : ""}
       <div class="precos">
         ${p.de?`<span class="de">${brl(p.de)}</span>`:""}<span class="preco">${brl(p.preco)}</span>
@@ -735,8 +770,9 @@ $("#grade").addEventListener("touchend", e => {
   const p = PRODUTOS.find(x => x.id === +cardEl.dataset.pid); if(p) mostrarFotoGal(cardEl, p, (+cardEl.dataset.gi || 0) + (dx < 0 ? 1 : -1));
 }, {passive:true});
 $("#grade").onclick = e => {
-  const dm = e.target.closest("[data-descmais]");
-  if(dm){ const d = dm.parentNode.querySelector(`[data-desc="${dm.dataset.descmais}"]`); const ab = d.classList.toggle("aberta"); dm.textContent = ab ? "ver menos" : "ver mais"; return; }
+  const ab = e.target.closest("[data-abrir]");
+  if(ab){ abrirProduto(+ab.dataset.abrir); return; }
+  if(e.target.matches(".foto img")){ abrirProduto(+e.target.closest(".card").dataset.pid); return; }
   const gs = e.target.closest("[data-gal]");
   if(gs){ const cardEl = gs.closest(".card"), p = PRODUTOS.find(x => x.id === +cardEl.dataset.pid);
     if(p) mostrarFotoGal(cardEl, p, (+cardEl.dataset.gi || 0) + (+gs.dataset.gal)); return; }
@@ -753,13 +789,104 @@ $("#grade").onclick = e => {
   const f = e.target.closest("[data-fav]"), a = e.target.closest("[data-add]");
   if(f){ const id=+f.dataset.fav; favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; salvar("popzin_favs",favs); render(); }
   if(a){ const id=+a.dataset.add, p=PRODUTOS.find(x=>x.id===id);
-    const cb = a.closest(".info").querySelector("[data-chav]"); const c = !!cb?.checked;
-    const cor = corInicial(p);
-    if(!podeMais(p, cor)) return toast(cor && qtdNoCarrinho(id) < p.estoque ? `Acabou o estoque da cor ${corDe(p,cor)?.nome} — escolha outra cor` : "Estoque máximo atingido");
-    const k = chave(id, c, cor); carrinho[k]=(carrinho[k]||0)+1; salvar("popzin_carrinho",carrinho); atualizaCarrinho();
-    registrar("carrinho", {id, nome:p.nome + (cor ? ` — ${corDe(p,cor)?.nome}` : "")});
-    abrir(true); }
+    const cb = a.closest(".info").querySelector("[data-chav]");
+    if(addAoCarrinho(p, corInicial(p), !!cb?.checked, 1)) abrir(true); }
 };
+$("#grade").addEventListener("keydown", e => { const ab = e.target.closest("[data-abrir]"); if(ab && (e.key === "Enter" || e.key === " ")){ e.preventDefault(); abrirProduto(+ab.dataset.abrir); } });
+/* adiciona ao carrinho respeitando estoque (por cor) — usado no card e na página do produto */
+function addAoCarrinho(p, cor, c, qtd){
+  let n = 0;
+  for(let i = 0; i < qtd; i++){ if(!podeMais(p, cor)) break; const k = chave(p.id, c, cor); carrinho[k] = (carrinho[k]||0) + 1; n++; }
+  if(!n){ toast(cor && qtdNoCarrinho(p.id) < p.estoque ? `Acabou o estoque da cor ${corDe(p,cor)?.nome} — escolha outra cor` : "Estoque máximo atingido"); return 0; }
+  if(n < qtd) toast(`Só tinha ${n} disponível — adicionamos ${n}`);
+  salvar("popzin_carrinho", carrinho); atualizaCarrinho();
+  registrar("carrinho", {id: p.id, nome: p.nome + (cor ? ` — ${corDe(p,cor)?.nome}` : ""), q: n});
+  return n;
+}
+
+/* ---------- página do produto (?p=ID): abre por cima da loja, com link próprio para compartilhar ---------- */
+const descPlana = t => String(t||"").replace(/^\s*[*•-]\s+/gm, "").replace(/\n{2,}/g, "\n");
+function descHTML(t){
+  const linhas = String(t||"").split(/\r?\n/); let out = "", lista = false;
+  for(const l of linhas){
+    const m = l.match(/^\s*[*•-]\s+(.*)$/);
+    if(m){ if(!lista){ out += "<ul>"; lista = true; } out += `<li>${escH(m[1])}</li>`; continue; }
+    if(lista){ out += "</ul>"; lista = false; }
+    if(l.trim()) out += /[?:]$/.test(l.trim()) && l.trim().length < 60 ? `<h3 style="margin:14px 0 6px;font-size:1.05rem">${escH(l.trim())}</h3>` : `<p>${escH(l.trim())}</p>`;
+  }
+  return out + (lista ? "</ul>" : "");
+}
+let ppAtual = null, ppCor = "", ppQtd = 1, ppGi = 0, tituloLoja = document.title, ppEmpurrou = false;
+function abrirProduto(id, semHistorico){
+  const p = PRODUTOS.find(x => x.id === id); if(!p) return;
+  ppAtual = p; ppCor = corInicial(p); ppQtd = 1; ppGi = 0;
+  desenharProduto();
+  $("#pagProd").classList.add("on"); $("#pagProd").setAttribute("aria-hidden","false"); document.body.classList.add("pp-aberta");
+  $("#pagProd").scrollTop = 0;
+  document.title = `${p.nome} · PopZin`;
+  if(!semHistorico){ history.pushState({p: id}, "", `?p=${id}`); ppEmpurrou = true; }
+  registrar("visita", {produto: id});
+}
+function fecharProduto(semHistorico){
+  if(!ppAtual) return;
+  ppAtual = null; $("#pagProd").classList.remove("on"); $("#pagProd").setAttribute("aria-hidden","true"); document.body.classList.remove("pp-aberta");
+  document.title = tituloLoja;
+  if(!semHistorico) history.replaceState({}, "", location.pathname);
+  ppEmpurrou = false;
+}
+function desenharProduto(){
+  const p = ppAtual, off = p.de ? Math.round((1-p.preco/p.de)*100) : 0, esg = !p.encomenda && !p.estoque;
+  const cs = coresDe(p), gal = galeriaDe(p, ppCor), foto = gal[ppGi] || gal[0] || "";
+  const link = `${location.origin}${location.pathname}?p=${p.id}`;
+  $("#ppCorpo").innerHTML = `
+    <div class="pp-grid">
+      <div>
+        <div class="pp-foto" style="background:${escH(p.cor||'#f5eee9')}">${foto ? `<img src="${escH(foto)}" alt="${escH(p.nome)}">` : escH(p.emoji||'🐾')}
+          ${gal.length > 1 ? `<button type="button" class="gal-seta gal-ant" data-ppgal="-1" aria-label="Foto anterior" style="opacity:1">‹</button><button type="button" class="gal-seta gal-prox" data-ppgal="1" aria-label="Próxima foto" style="opacity:1">›</button>` : ""}</div>
+        ${gal.length > 1 ? `<div class="pp-miniaturas">${gal.map((g,i) => `<button type="button" class="${i===ppGi?"on":""}" data-ppfoto="${i}" aria-label="Foto ${i+1}"><img src="${escH(mini(g,"t"))}" alt="" onerror="this.src='${escH(g).replace(/'/g,"%27")}'"></button>`).join("")}</div>` : ""}
+      </div>
+      <div class="pp-info">
+        ${p.colecao ? `<div class="colecao">${escH(p.colecao)}</div>` : ""}
+        <h1>${escH(p.nome)}</h1>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${p.novo ? `<span class="selo novo" style="position:static">${escH(String(CONFIG.lancSelo||"").trim() || "🚀 LANÇAMENTO")}</span>` : ""}
+          ${esg ? `<span class="selo esgot" style="position:static">ESGOTADO</span>` : p.encomenda ? `<span class="selo enc" style="position:static">SOB ENCOMENDA</span>` : ""}
+          ${off ? `<span class="selo" style="position:static">-${off}%</span>` : ""}
+          ${+p.vendidos > 0 ? `<span class="selo" style="position:static;background:#2a1f4a">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
+        </div>
+        <div class="precos">${p.de?`<span class="de">${brl(p.de)}</span> `:""}<span class="preco">${brl(p.preco)}</span><div class="pix">${brl(pixDe(p.preco))} no Pix</div></div>
+        ${p.encomenda ? `<div class="enc-info">🛠️ Feito sob encomenda${prazoDe(p) ? ` · produção em <b>${escH(prazoDe(p))}</b>` : ""}</div>` : ""}
+        ${!esg && temCombo(p) ? `<div class="combo">🔥 Leve ${p.promoQtd}+: <b>${brl(+p.promoPreco)}</b> cada</div>` : ""}
+        ${cs.length ? `<div><b style="font-size:.9rem">Cor: ${escH(corDe(p,ppCor)?.nome||"")}</b><div class="cores">${cs.map(c => `<button type="button" class="cor-bola${c.id===ppCor?" on":""}${semCor(c)?" esg":""}" data-ppcor="${escH(c.id)}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")};width:30px;height:30px" ${semCor(c)?"disabled":""}></button>`).join("")}</div></div>` : ""}
+        ${!esg && aceitaChav(p) ? `<label class="chav"><input type="checkbox" id="ppChav"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
+        ${esg ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>` : `
+          <div class="pp-qtd"><span>Quantidade</span><button type="button" data-ppqtd="-1" aria-label="Menos">−</button><b id="ppQtdN">${ppQtd}</b><button type="button" data-ppqtd="1" aria-label="Mais">+</button></div>
+          <div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar ao carrinho 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}
+        <div class="pp-compart">
+          <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olha esse ${p.nome} da PopZin 😍 ${link}`)}">💬 Enviar no WhatsApp</a>
+          <button type="button" class="btn sec" id="ppCopiar">🔗 Copiar link</button>
+        </div>
+      </div>
+    </div>
+    ${p.descricao ? `<div class="pp-desc"><h2>Sobre o produto</h2>${descHTML(p.descricao)}</div>` : ""}`;
+}
+$("#ppVoltar").onclick = () => ppEmpurrou ? history.back() : fecharProduto();
+$("#pagProd").addEventListener("click", async e => {
+  const p = ppAtual; if(!p) return;
+  const g = e.target.closest("[data-ppgal]"), f = e.target.closest("[data-ppfoto]"), c = e.target.closest("[data-ppcor]"), q = e.target.closest("[data-ppqtd]");
+  if(g || f){ const n = galeriaDe(p, ppCor).length; ppGi = f ? +f.dataset.ppfoto : (ppGi + +g.dataset.ppgal + n) % n; desenharProduto(); return; }
+  if(c){ ppCor = c.dataset.ppcor; corSel[p.id] = ppCor; ppGi = 0; desenharProduto(); return; }
+  if(q){ ppQtd = Math.max(1, Math.min(20, ppQtd + +q.dataset.ppqtd)); $("#ppQtdN").textContent = ppQtd; return; }
+  if(e.target.id === "ppAdd" || e.target.id === "ppComprar"){
+    const n = addAoCarrinho(p, ppCor, !!$("#ppChav")?.checked, ppQtd); if(!n) return;
+    if(e.target.id === "ppComprar"){ fecharProduto(); abrir(true); setTimeout(() => $("#pagarPix")?.click(), 250); }
+    else { toast(`🛒 ${n}× ${p.nome} no carrinho`); abrir(true); }
+    return; }
+  if(e.target.id === "ppCopiar"){ const l = `${location.origin}${location.pathname}?p=${p.id}`;
+    try{ if(navigator.share && matchMedia("(hover:none)").matches) await navigator.share({title: p.nome, url: l}); else { await navigator.clipboard.writeText(l); toast("Link copiado 🔗"); } }catch(err){} }
+});
+window.addEventListener("popstate", () => { const id = +new URLSearchParams(location.search).get("p"); if(id) abrirProduto(id, true); else fecharProduto(true); });
+document.addEventListener("keydown", e => { if(e.key === "Escape" && ppAtual && !document.querySelector(".gaveta.aberto") && !$("#ck").classList.contains("on")) $("#ppVoltar").click(); });
 $("#btnFavs").onclick = () => { estado.soFavs=!estado.soFavs; render(); $("#grade").scrollIntoView({behavior:"smooth",block:"start"}); };
 
 /* carrinho */
