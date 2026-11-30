@@ -2,6 +2,12 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
+<script>
+/* Pré-lançamento: quem entra em popzin.com.br vê a página "Aguarde o lançamento" (em-breve.html).
+   A loja continua funcionando em popzin.com.br/index.html. A partir do horário abaixo, tudo abre sozinho.
+   O mesmo horário está no em-breve.html — se mudar a data, mude nos dois. */
+if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00").getTime()) location.replace("/em-breve.html" + location.search);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PopZin — Seu mundo em miniatura</title>
 <meta name="description" content="PopZin — bichinhos articulados e colecionáveis impressos em 3D.">

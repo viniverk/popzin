@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PopZin — Aguarde o lançamento · 18/12</title>
+<meta name="description" content="PopZin — bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 18 de dezembro de 2026.">
+<meta name="theme-color" content="#05060f">
+<link rel="icon" type="image/png" href="/img/marca/favicon.png">
+<link rel="apple-touch-icon" href="/img/marca/icone-192.png">
+<meta property="og:title" content="PopZin — Aguarde o lançamento: 18/12">
+<meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 18 de dezembro.">
+<meta property="og:image" content="https://popzin.com.br/img/marca/og-popzin.jpg">
+<meta property="og:url" content="https://popzin.com.br/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--cor:#7b2ff7;--cor2:#14b8e8;--ouro:#ffc531;--fundo:#05060f}
+  *{box-sizing:border-box;margin:0}
+  html,body{min-height:100%}
+  body{font-family:Nunito,system-ui,sans-serif;color:#fff;background:var(--fundo);overflow-x:hidden;
+    display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:28px 18px 40px;position:relative}
+  /* brilhos de fundo nas cores da marca */
+  body::before{content:"";position:fixed;inset:-20%;z-index:-2;
+    background:radial-gradient(40% 35% at 50% 32%,rgba(123,47,247,.45),transparent 70%),
+               radial-gradient(30% 30% at 15% 85%,rgba(20,184,232,.22),transparent 70%),
+               radial-gradient(28% 28% at 88% 78%,rgba(255,197,49,.14),transparent 70%);
+    animation:respira 9s ease-in-out infinite alternate}
+  @keyframes respira{to{transform:scale(1.08) translateY(-2%)}}
+  .estrelas{position:fixed;inset:0;z-index:-1;pointer-events:none}
+  .estrelas i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.0;animation:pisca 4s ease-in-out infinite}
+  @keyframes pisca{50%{opacity:.75}}
+
+  main{width:min(560px,100%);text-align:center;display:grid;justify-items:center;gap:18px}
+  .logo{width:min(320px,78vw);aspect-ratio:600/660;position:relative;animation:flutua 5s ease-in-out infinite}
+  .logo img{width:100%;height:100%;display:block;
+    -webkit-mask-image:radial-gradient(ellipse 60% 58% at 50% 50%,#000 82%,transparent 100%);mask-image:radial-gradient(ellipse 60% 58% at 50% 50%,#000 82%,transparent 100%)}
+  @keyframes flutua{50%{transform:translateY(-8px)}}
+
+  .selo{font:800 .78rem/1 Nunito,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#cdb8ff;
+    border:1px solid rgba(205,184,255,.35);border-radius:99px;padding:8px 14px;background:rgba(123,47,247,.15)}
+  h1{font:800 clamp(2.1rem,8.5vw,3.4rem)/1.02 'Baloo 2',cursive;letter-spacing:-.01em;margin-top:-4px}
+  h1 span{color:var(--ouro);display:block}
+  .data{font-weight:700;color:#c9cbe6;font-size:1.05rem}
+  .data b{color:#fff}
+
+  .contador{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%;margin-top:4px}
+  .contador div{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.12);
+    border-radius:18px;padding:14px 4px 10px;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+  .contador b{display:block;font:800 clamp(2rem,9vw,2.9rem)/1 'Baloo 2',cursive;font-variant-numeric:tabular-nums;
+    background:linear-gradient(180deg,#fff 30%,#bfe9ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .contador small{display:block;margin-top:4px;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#9a9cc4}
+
+  .texto{color:#c9cbe6;line-height:1.55;max-width:440px}
+  .links{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+  .links a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:#fff;font-weight:800;
+    padding:12px 18px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);transition:transform .15s,background .15s}
+  .links a:hover{transform:translateY(-2px);background:rgba(255,255,255,.14)}
+  .links a.prim{background:linear-gradient(135deg,var(--cor),#9b5bff);border-color:transparent;box-shadow:0 8px 24px rgba(123,47,247,.45)}
+  .links a[hidden]{display:none}
+  footer{color:#6f7197;font-size:.8rem;margin-top:6px}
+
+  .abriu h1 span{color:var(--cor2)}
+  @media (max-width:380px){.contador{gap:6px}.contador div{border-radius:14px;padding:12px 2px 8px}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="estrelas" id="estrelas" aria-hidden="true"></div>
+<main id="tela">
+  <div class="logo"><img src="/img/marca/logo-mascote.webp" alt="PopZin — Seu mundo em miniatura" width="600" height="660"></div>
+  <div class="selo">Em breve</div>
+  <h1>Aguarde o<span>lançamento!</span></h1>
+  <p class="data">A loja abre dia <b>18 de dezembro de 2026</b></p>
+  <div class="contador" role="timer" aria-live="off" aria-label="Contagem regressiva para o lançamento">
+    <div><b id="cDias">--</b><small>dias</small></div>
+    <div><b id="cHoras">--</b><small>horas</small></div>
+    <div><b id="cMin">--</b><small>min</small></div>
+    <div><b id="cSeg">--</b><small>seg</small></div>
+  </div>
+  <p class="texto">Bichinhos articulados e colecionáveis impressos em 3D, feitos com carinho. Entre no grupo VIP para ser avisado na hora e garantir os primeiros! 💜</p>
+  <div class="links">
+    <a class="prim" id="lVip" href="#" target="_blank" rel="noopener" hidden>⭐ Entrar no grupo VIP</a>
+    <a id="lInsta" href="#" target="_blank" rel="noopener" hidden>📸 Instagram</a>
+    <a id="lZap" href="#" target="_blank" rel="noopener" hidden>💬 WhatsApp</a>
+  </div>
+  <footer>© <span id="ano"></span> PopZin · popzin.com.br</footer>
+</main>
+<script src="/config.js?v=9"></script>
+<script>
+/* Data e hora do lançamento (horário de Brasília). Ao chegar a hora, a página abre a loja sozinha.
+   O mesmo horário está no começo do index.html — se mudar a data, mude nos dois. */
+const LANCAMENTO = new Date("2026-12-18T00:00:00-03:00").getTime();
+
+/* a página é mostrada no endereço popzin.com.br (sem /em-breve.html) */
+if(location.pathname.endsWith("/em-breve.html")) history.replaceState(null, "", "/" + location.search);
+
+const dois = n => String(n).padStart(2, "0");
+function tique(){
+  const falta = LANCAMENTO - Date.now();
+  if(falta <= 0){ location.replace("/index.html"); return; }
+  const s = Math.floor(falta / 1000);
+  document.getElementById("cDias").textContent = Math.floor(s / 86400);
+  document.getElementById("cHoras").textContent = dois(Math.floor(s % 86400 / 3600));
+  document.getElementById("cMin").textContent = dois(Math.floor(s % 3600 / 60));
+  document.getElementById("cSeg").textContent = dois(s % 60);
+}
+tique(); setInterval(tique, 1000);
+document.getElementById("ano").textContent = new Date().getFullYear();
+
+/* estrelinhas piscando no fundo */
+{ const box = document.getElementById("estrelas");
+  for(let i = 0; i < 40; i++){ const e = document.createElement("i");
+    e.style.cssText = `left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:${(Math.random()*4).toFixed(2)}s;transform:scale(${(.5+Math.random()).toFixed(2)})`;
+    box.appendChild(e); } }
+
+/* links do grupo VIP, Instagram e WhatsApp: os mesmos da aba Loja do painel */
+(async () => {
+  const FB = window.POPZIN_FIREBASE || {};
+  if(!(FB.apiKey && FB.projectId)) return;
+  try{
+    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/config/loja?key=${FB.apiKey}`, {cache:"no-store"});
+    if(!r.ok) return;
+    const c = JSON.parse((await r.json()).fields.json.stringValue);
+    const liga = (id, url) => { if(/^https:\/\//.test(url || "")){ const a = document.getElementById(id); a.href = url; a.hidden = false; } };
+    liga("lVip", c.linkGrupoVip); liga("lInsta", c.instagram);
+    if(c.whatsapp) liga("lZap", `https://wa.me/${String(c.whatsapp).replace(/\D/g,"")}?text=${encodeURIComponent("Olá! Vi que a PopZin abre dia 18/12 e queria saber mais 😊")}`);
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
