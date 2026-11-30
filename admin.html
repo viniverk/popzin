@@ -43,6 +43,14 @@
   main{max-width:1100px;margin:auto;padding:20px 18px 60px}
   .barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
   .barra input{flex:1;min-width:200px}
+  .filtros-prod select{width:auto;min-width:150px;flex:0 1 auto;padding:9px 10px}
+  .filtros-prod select.on{border-color:var(--cor);background:#f3edff;font-weight:700}
+  th.ord{cursor:pointer;user-select:none;white-space:nowrap}
+  th.ord:hover{color:var(--cor)}
+  th.ord::after{content:" ↕";opacity:.35}
+  th.ord.asc::after{content:" ▲";opacity:1;color:var(--cor)}
+  th.ord.desc::after{content:" ▼";opacity:1;color:var(--cor)}
+  @media(max-width:640px){.filtros-prod select{flex:1 1 140px;min-width:0}}
 
   table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--borda);border-radius:16px;overflow:hidden}
   th,td{padding:10px;text-align:left;border-bottom:1px solid var(--borda);font-size:.9rem;vertical-align:middle}
@@ -193,13 +201,24 @@
     <section id="abaProdutos">
       <div class="barra">
         <input id="filtro" type="search" placeholder="🔍 Buscar produto...">
-        <button class="btn sec" id="btnTC" type="button">🏷️ Tipos e coleções</button>
         <button class="btn" id="btnNovo">+ Novo produto</button>
+      </div>
+      <div class="barra filtros-prod">
+        <select id="fTipo" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option></select>
+        <select id="fColecao" aria-label="Filtrar por coleção"><option value="">Todas as coleções</option></select>
+        <select id="fEstoque" aria-label="Filtrar por estoque">
+          <option value="">Todo o estoque</option>
+          <option value="com">📦 Com estoque</option>
+          <option value="sem">⛔ Esgotados</option>
+          <option value="enc">🛠️ Só encomenda</option>
+        </select>
+        <span id="contProd" class="ajuda" style="margin:0"></span>
+        <button class="btn sec oculto" id="btnLimparF" type="button">✕ Limpar filtros</button>
       </div>
       <div class="ajuda" id="avisoTempo" style="margin-bottom:10px">Depois de salvar, o site leva cerca de 1 minuto para atualizar no GitHub Pages.</div>
       <div id="importar" class="cartao oculto" style="margin-bottom:14px;max-width:none"></div>
       <table>
-        <thead><tr><th></th><th>Produto</th><th class="col-tipo">Tipo</th><th class="col-colecao">Coleção</th><th>Preço</th><th class="col-estoque">Estoque</th><th class="col-ativo" title="Desmarque para esconder o produto da loja sem excluir">👁️<span class="so-pc"> No site</span></th><th class="col-lanc" title="Marque para o produto aparecer no botão Lançamentos da loja">🚀<span class="so-pc"> Lançamento</span></th><th></th></tr></thead>
+        <thead><tr><th></th><th class="ord" data-ord="nome">Produto</th><th class="col-tipo ord" data-ord="tipo">Tipo</th><th class="col-colecao ord" data-ord="colecao">Coleção</th><th class="ord" data-ord="preco">Preço</th><th class="col-estoque ord" data-ord="estoque">Estoque</th><th class="col-ativo" title="Desmarque para esconder o produto da loja sem excluir">👁️<span class="so-pc"> No site</span></th><th class="col-lanc" title="Marque para o produto aparecer no botão Lançamentos da loja">🚀<span class="so-pc"> Lançamento</span></th><th></th></tr></thead>
         <tbody id="tabela"></tbody>
       </table>
     </section>
@@ -857,9 +876,38 @@ $("#tQuadro").onclick = async e => {
 };
 
 /* ---------- produtos ---------- */
+/* ordenação (clique no título da coluna) e filtros de tipo, coleção e estoque */
+let ordem = (() => { try{ return JSON.parse(localStorage.getItem("popzin_adm_ordem")) || {col:"", dir:1}; }catch(e){ return {col:"", dir:1}; } })();
+const nomeTipo = p => tiposLoja().find(t => t.id === p.tipo)?.nome || p.tipo || "";
+const estoqueNum = p => p.encomenda ? Infinity : (+p.estoque || 0);   // "sob encomenda" fica depois de todos no crescente
+const VALOR_ORD = { nome: p => p.nome || "", tipo: nomeTipo, colecao: p => p.colecao || "", preco: p => +p.preco || 0, estoque: estoqueNum };
+function montarFiltrosProd(){
+  const opcoes = (sel, primeiro, itens) => { const atual = sel.value;
+    sel.innerHTML = `<option value="">${primeiro}</option>` + itens.map(([v,n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join("");
+    sel.value = itens.some(([v]) => v === atual) ? atual : ""; };
+  const tiposUsados = tiposLoja().filter(t => produtos.some(p => p.tipo === t.id)).map(t => [t.id, `${t.emoji||""} ${t.nome}`.trim()]);
+  produtos.forEach(p => { if(p.tipo && !tiposUsados.some(([v]) => v === p.tipo)) tiposUsados.push([p.tipo, p.tipo]); });
+  opcoes($("#fTipo"), "Todos os tipos", tiposUsados);
+  const cols = [...new Set(produtos.map(p => (p.colecao||"").trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, "pt-BR"));
+  opcoes($("#fColecao"), "Todas as coleções", [...cols.map(c => [c, c]), ...(produtos.some(p => !(p.colecao||"").trim()) ? [["__sem", "(sem coleção)"]] : [])]);
+}
 function renderTabela(){
-  const f = $("#filtro").value.toLowerCase();
-  const lista = produtos.filter(p => !f || (p.nome+" "+(p.colecao||"")+" "+(tiposLoja().find(t => t.id === p.tipo)?.nome||p.tipo||"")).toLowerCase().includes(f));
+  montarFiltrosProd();
+  const f = $("#filtro").value.toLowerCase(), fT = $("#fTipo").value, fC = $("#fColecao").value, fE = $("#fEstoque").value;
+  let lista = produtos.filter(p => !f || (p.nome+" "+(p.colecao||"")+" "+nomeTipo(p)).toLowerCase().includes(f))
+    .filter(p => !fT || p.tipo === fT)
+    .filter(p => !fC || (fC === "__sem" ? !(p.colecao||"").trim() : (p.colecao||"").trim() === fC))
+    .filter(p => !fE || (fE === "enc" ? p.encomenda : fE === "com" ? !p.encomenda && +p.estoque > 0 : !p.encomenda && !(+p.estoque > 0)));
+  if(VALOR_ORD[ordem.col]){ const v = VALOR_ORD[ordem.col];
+    lista = [...lista].sort((a,b) => { const x = v(a), y = v(b);
+      const r = typeof x === "number" ? (x === y ? 0 : x < y ? -1 : 1) : String(x).localeCompare(String(y), "pt-BR", {numeric:true, sensitivity:"base"});
+      return (r || String(a.nome).localeCompare(String(b.nome), "pt-BR")) * (r ? ordem.dir : 1); }); }
+  document.querySelectorAll("th.ord").forEach(th => { th.classList.toggle("asc", th.dataset.ord === ordem.col && ordem.dir === 1); th.classList.toggle("desc", th.dataset.ord === ordem.col && ordem.dir === -1);
+    th.title = "Clique para ordenar (crescente / decrescente)"; });
+  ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).classList.toggle("on", !!$(id).value));
+  const filtrando = !!(f || fT || fC || fE);
+  $("#btnLimparF").classList.toggle("oculto", !filtrando);
+  $("#contProd").textContent = produtos.length ? (filtrando ? `${lista.length} de ${produtos.length} produtos` : `${produtos.length} produtos`) : "";
   $("#tabela").innerHTML = lista.length ? lista.map(p => `
     <tr class="${p.ativo === false ? "inativo" : ""}">
       <td>${p.foto ? `<img class="thumb" src="${esc(p.foto)}?v=${p.atualizado||""}" alt="">` : `<div class="thumb" style="background:${esc(p.cor||'#f5eee9')}">${esc(p.emoji||"🐾")}</div>`}</td>
@@ -871,10 +919,18 @@ function renderTabela(){
       <td class="col-ativo"><label class="lanc-chk ativo-chk" title="${p.ativo === false ? "Escondido da loja" : "Aparece na loja"}"><input type="checkbox" data-ativo="${p.id}" ${p.ativo === false ? "" : "checked"} aria-label="Mostrar no site: ${esc(p.nome)}"></label></td>
       <td class="col-lanc"><label class="lanc-chk" title="Aparece no botão Lançamentos da loja"><input type="checkbox" data-lanc="${p.id}" ${p.novo ? "checked" : ""} aria-label="Lançamento: ${esc(p.nome)}"><span>🚀</span></label></td>
       <td><div class="acoes"><button class="btn sec" data-editar="${p.id}">Editar</button></div></td>
-    </tr>`).join("") : `<tr><td colspan="9" style="text-align:center;color:var(--suave);padding:30px">Nenhum produto ainda. Clique em “+ Novo produto”.</td></tr>`;
+    </tr>`).join("") : `<tr><td colspan="9" style="text-align:center;color:var(--suave);padding:30px">${produtos.length ? "Nenhum produto com esses filtros." : "Nenhum produto ainda. Clique em “+ Novo produto”."}</td></tr>`;
 
 }
 $("#filtro").oninput = renderTabela;
+["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).onchange = renderTabela);
+$("#btnLimparF").onclick = () => { $("#filtro").value = ""; ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).value = ""); renderTabela(); };
+document.querySelectorAll("th.ord").forEach(th => th.onclick = () => {
+  const c = th.dataset.ord;
+  ordem = ordem.col !== c ? {col: c, dir: 1} : ordem.dir === 1 ? {col: c, dir: -1} : {col: "", dir: 1};   // crescente → decrescente → ordem original
+  try{ localStorage.setItem("popzin_adm_ordem", JSON.stringify(ordem)); }catch(e){}
+  renderTabela();
+});
 /* marcar/desmarcar lançamento direto na lista (salva na hora) */
 $("#tabela").addEventListener("change", async e => {
   const cb = e.target.closest("[data-lanc],[data-ativo]"); if(!cb) return;
@@ -1395,7 +1451,7 @@ $("#modalTC").addEventListener("click", e => {
 });
 $("#tcAddTipo").onclick = () => { lerTC(); tcTipos.push({id:"", orig:"", nome:"", emoji:"✨"}); desenharTC(); document.querySelector(`[data-tnome="${tcTipos.length-1}"]`)?.focus(); };
 $("#tcCancelar").onclick = () => $("#modalTC").classList.add("oculto");
-$("#btnTC").onclick = abrirTC;
+
 $("#tcSalvar").onclick = async () => {
   lerTC();
   const vivos = tcTipos.filter(t => !t.del);
