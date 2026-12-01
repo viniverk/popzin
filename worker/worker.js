@@ -186,7 +186,24 @@ function regiaoPorUF(fretes, uf) {
 }
 // estoque de uma cor: número cadastrado; cores antigas sem número seguem só o estoque do produto
 const estoqueCor = c => c.esgotado ? 0 : (c.estoque === undefined || c.estoque === null || c.estoque === "" ? Infinity : Math.max(0, +c.estoque || 0));
-function calcular(itensPedidos, produtos, cfg, uf, retirada) {
+/* Preço de lançamento: produto marcado como lançamento e com preço "de" maior que o preço → só 1 unidade por cliente (CPF)
+   sai no preço promocional; as outras saem pelo preço cheio ("de"). Desliga na aba Loja (lancLimite = false). */
+const lancLimitado = (p, cfg) => cfg.lancLimite !== false && !!p.novo && +p.de > +p.preco;
+const idUsoLanc = async (cpf, pid) => "u" + hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`popzin-lanc:${String(cpf).replace(/\D/g, "")}:${+pid}`))).slice(0, 40);
+async function lancUsados(env, cpf, itens, produtos, cfg) {
+  const usados = new Set();
+  const ids = [...new Set((itens || []).map(i => +i.id))].filter(id => { const p = produtos.find(x => +x.id === id); return p && lancLimitado(p, cfg); });
+  await Promise.all(ids.map(async id => { if (await fs(env, `/usoLanc/${await idUsoLanc(cpf, id)}`).catch(() => null)) usados.add(id); }));
+  return usados;
+}
+async function registrarUsoLanc(env, dados) {
+  const cpf = dados.cliente?.cpf; if (!cpf) return;
+  for (const id of new Set((dados.itens || []).filter(i => i.lanc).map(i => +i.id)))
+    await fs(env, `/usoLanc/${await idUsoLanc(cpf, id)}`, { method: "PATCH", body: JSON.stringify({ fields: { pedido: { stringValue: dados.id }, em: { timestampValue: new Date().toISOString() } } }) })
+      .catch(e => console.error("usoLanc", dados.id, e.message));
+}
+
+function calcular(itensPedidos, produtos, cfg, uf, retirada, lancJaUsado = new Set()) {
   if (cfg.precosOcultos) throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
   if (!Array.isArray(itensPedidos) || !itensPedidos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
@@ -196,7 +213,7 @@ function calcular(itensPedidos, produtos, cfg, uf, retirada) {
     porProduto[+it.id] = (porProduto[+it.id] || 0) + q;
     if (it.cor) porCor[`${+it.id}@${it.cor}`] = (porCor[`${+it.id}@${it.cor}`] || 0) + q;
   }
-  const itens = [];
+  const itens = [], cotaLanc = {};                              // unidades que ainda podem sair no preço de lançamento
   for (const it of itensPedidos) {
     const q = Math.floor(+it.q || 0);
     if (q < 1 || q > 50) throw erroPublico("Quantidade inválida.");
@@ -206,9 +223,13 @@ function calcular(itensPedidos, produtos, cfg, uf, retirada) {
     const total = porProduto[+p.id];
     const enc = !!p.encomenda;                                   // sob encomenda: produzido depois do pedido, sem estoque
     if (!enc && total > (+p.estoque || 0)) throw erroPublico(`Estoque insuficiente de ${p.nome} (disponível: ${+p.estoque || 0}).`);
-    const combo = +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < +p.preco && total >= +p.promoQtd;
+    const limitado = lancLimitado(p, cfg);
+    const combo = !limitado && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < +p.preco && total >= +p.promoQtd;
     const chav = !!it.chaveiro && precoChav > 0 && !p.semChaveiro;
     const un = r2((combo ? +p.promoPreco : +p.preco) + (chav ? precoChav : 0));
+    if (limitado && !(+p.id in cotaLanc)) cotaLanc[+p.id] = lancJaUsado.has(+p.id) ? 0 : 1;
+    const qLanc = limitado ? Math.min(q, cotaLanc[+p.id]) : q, qCheio = q - qLanc;
+    if (limitado) cotaLanc[+p.id] -= qLanc;
     // variação de cor (opcional): precisa existir no produto e não estar esgotada
     const cores = Array.isArray(p.cores) ? p.cores : [];
     let cor = "", corId = "";
@@ -221,7 +242,11 @@ function calcular(itensPedidos, produtos, cfg, uf, retirada) {
       cor = String(c.nome).slice(0, 40);
       corId = c.id;
     }
-    itens.push({ id: +p.id, nome: p.nome + (cor ? ` — ${cor}` : ""), q, chaveiro: chav, combo, un, ...(cor ? { cor, corId } : {}), ...(enc ? { encomenda: true } : {}) });
+    const base = { id: +p.id, chaveiro: chav, ...(cor ? { cor, corId } : {}), ...(enc ? { encomenda: true } : {}) };
+    const nome = p.nome + (cor ? ` — ${cor}` : "");
+    if (qLanc > 0) itens.push({ ...base, nome, q: qLanc, combo, un, ...(limitado ? { lanc: true } : {}) });
+    if (qCheio > 0) itens.push({ ...base, nome: nome + " (preço cheio)", q: qCheio, combo: false, un: r2(+p.de + (chav ? precoChav : 0)), cheio: true,
+                                 ...(lancJaUsado.has(+p.id) ? { jaComprou: true } : {}) });
   }
   const sub = r2(itens.reduce((s, i) => s + i.un * i.q, 0));
   const regiao = retirada ? "Retirada pessoalmente" : regiaoPorUF(cfg.fretes, uf);
@@ -279,7 +304,7 @@ async function criarPix(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada);
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
 
   const id = "pz" + Date.now().toString(36) + hex(2);
   const token = hex(12);
@@ -332,7 +357,7 @@ async function pagarCartao(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada);
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
   const total = calc.total;                                    // cartão: sem o desconto do Pix
   const maxParc = Math.max(1, Math.min(12, +cfg.maxParcelas || 6));
   const parcelas = Math.max(1, Math.min(maxParc, Math.floor(+b.cartao.installments || 1)));
@@ -466,6 +491,7 @@ async function aplicarPagamento(env, ped, pg) {
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
+  await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
   // baixa de estoque e soma de vendidos
   const produtos = await listarProdutos(env);
   const soma = {}, somaCor = {};

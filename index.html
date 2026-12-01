@@ -786,7 +786,10 @@ const corSel = {};                                                  // cor escol
 const corInicial = p => { const cs = coresDe(p); if(!cs.length) return ""; if(corSel[p.id] && cs.some(c => c.id === corSel[p.id] && !semCor(c))) return corSel[p.id]; return (cs.find(c => !semCor(c)) || cs[0]).id; };
 const qtdNoCarrinho = id => Object.entries(carrinho).reduce((s,[k,q]) => s + (lerChave(k).id===id ? q : 0), 0);
 /* combo: "a partir de N unidades, R$ X cada" (promoQtd / promoPreco no produto) */
-const temCombo = p => +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
+/* preço de lançamento: 1 unidade por cliente (CPF) no preço promocional; as outras pelo preço "de" (conferido no servidor) */
+const lancLimitado = p => CONFIG.lancLimite !== false && !!p.novo && +p.de > +p.preco;
+const AVISO_LANC = p => `🚀 Preço de lançamento: 1 por cliente. A partir da 2ª unidade, ${brl(+p.de)}.`;
+const temCombo = p => !lancLimitado(p) && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
 const precoBase = (p, qtd) => temCombo(p) && qtd >= +p.promoQtd ? +p.promoPreco : p.preco;
 
 /* "Esconder preços" (aba Loja do painel): a loja vira só vitrine — sem preços, carrinho ou compras */
@@ -933,7 +936,7 @@ function desenharProduto(){
           ${+p.vendidos > 0 ? `<span class="selo" style="position:static;background:#2a1f4a">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
         </div>
         ${semPrecos() ? PRECO_BREVE : `<div class="precos">${p.de?`<span class="de">${brl(p.de)}</span> `:""}<span class="preco">${brl(p.preco)}</span><div class="pix">${brl(pixDe(p.preco))} no Pix</div></div>`}
-        ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p) && !semPrecos()) ? `<div class="mini-info" style="font-size:.8rem">${p.encomenda && prazoDe(p) ? `<span>🛠️ Produção em ${escH(prazoDe(p))}</span>` : ""}${!esg && temCombo(p) && !semPrecos() ? `<span class="mi-combo">🔥 Leve ${p.promoQtd}+ por ${brl(+p.promoPreco)} cada</span>` : ""}</div>` : ""}
+        ${(p.encomenda && prazoDe(p)) || (!esg && temCombo(p) && !semPrecos()) || (lancLimitado(p) && !semPrecos()) ? `<div class="mini-info" style="font-size:.8rem">${p.encomenda && prazoDe(p) ? `<span>🛠️ Produção em ${escH(prazoDe(p))}</span>` : ""}${lancLimitado(p) && !semPrecos() ? `<span class="mi-combo">${escH(AVISO_LANC(p))}</span>` : ""}${!esg && temCombo(p) && !semPrecos() ? `<span class="mi-combo">🔥 Leve ${p.promoQtd}+ por ${brl(+p.promoPreco)} cada</span>` : ""}</div>` : ""}
         ${cs.length ? `<div><b style="font-size:.9rem">Cor: ${escH(corDe(p,ppCor)?.nome||"")}</b><div class="cores">${cs.map(c => `<button type="button" class="cor-bola${c.id===ppCor?" on":""}${semCor(c)?" esg":""}" data-ppcor="${escH(c.id)}" title="${escH(c.nome)}${semCor(c)?" (esgotada)":""}" aria-label="${escH(c.nome)}" style="--c:${escH(c.hex||"#ccc")};width:30px;height:30px" ${semCor(c)?"disabled":""}></button>`).join("")}</div></div>` : ""}
         ${!esg && aceitaChav(p) && !semPrecos() ? `<label class="chav"><input type="checkbox" id="ppChav"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
         ${semPrecos() ? `<button class="btn em-breve" type="button" disabled>Em breve ✨</button>` : esg ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>` : `
@@ -973,13 +976,19 @@ $("#btnFavs").onclick = () => { estado.soFavs=!estado.soFavs; render(); $("#grad
 
 /* carrinho */
 function itensCarrinho(){
+  const cota = {};
   return Object.entries(carrinho).map(([k,q]) => { const {id,c,cor} = lerChave(k); const p = PRODUTOS.find(x=>x.id===id);
-    if(!p) return {k,p,q,c,un:0};
-    const corObj = corDe(p, cor);
-    const tot = qtdNoCarrinho(id), base = precoBase(p, tot);
+    if(!p) return {k,p,q,c,un:0,valor:0};
+    const corObj = corDe(p, cor), ch = c ? precoChav() : 0;
+    const tot = qtdNoCarrinho(id), base = precoBase(p, tot), un = base + ch;
+    let qLanc = q, qCheio = 0;
+    if(lancLimitado(p)){ if(!(id in cota)) cota[id] = 1; qLanc = Math.min(q, cota[id]); cota[id] -= qLanc; qCheio = q - qLanc; }
+    const unCheio = +p.de + ch;
     return {k, p, q, c, cor: corObj?.id || "", corNome: corObj?.nome || "", foto: fotoDe(p, cor), base, combo: base < p.preco, falta: temCombo(p) && tot < +p.promoQtd ? +p.promoQtd - tot : 0,
-            un: base + (c ? precoChav() : 0)}; }).filter(i=>i.p&&i.q>0);
+            un, qLanc, qCheio, unCheio, valor: qLanc * un + qCheio * unCheio}; }).filter(i=>i.p&&i.q>0);
 }
+/* texto do preço de uma linha do carrinho: "R$ 9,90 un." ou "1× R$ 9,90 + 1× R$ 15,00 (preço cheio)" */
+const precoLinha = i => i.qCheio ? `${i.qLanc ? `${i.qLanc}× ${brl(i.un)} 🚀 + ` : ""}${i.qCheio}× ${brl(i.unCheio)} <small>(preço cheio)</small>` : `${brl(i.un)} un.`;
 function atualizaCarrinho(){
   const itens = itensCarrinho();
   $("#nCarrinho").textContent = itens.reduce((s,i)=>s+i.q,0);
@@ -988,13 +997,13 @@ function atualizaCarrinho(){
     $("#gItens").innerHTML = `<div class="vazio">Seu carrinho está vazio 🐾</div>`;
     $("#gRodape").innerHTML = ""; return;
   }
-  $("#gItens").innerHTML = itens.map(({k,p,q,c,un,combo,falta,corNome,foto})=>`
+  $("#gItens").innerHTML = itens.map(({k,p,q,c,un,combo,falta,corNome,foto,qCheio,qLanc,unCheio})=>`
     <div class="item">
       <div class="mini" style="background:${p.cor||'#f5eee9'}">${foto?`<img src="${mini(foto,"t")}" style="width:100%;height:100%;object-fit:cover;border-radius:12px">`:(p.emoji||'🐾')}</div>
-      <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}${brl(un)} un.${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
+      <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}${precoLinha({un,qCheio,qLanc,unCheio})}${lancLimitado(p)&&!qCheio?`<div class="dica-combo">🚀 Preço de lançamento: 1 por cliente</div>`:""}${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
       <div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>
     </div>`).join("");
-  const sub = itens.reduce((s,i)=>s+i.un*i.q,0);
+  const sub = itens.reduce((s,i)=>s+i.valor,0);
   const ret = ehRetirada();
   const gratis = ret || sub >= CONFIG.freteGratisAcima;
   const frete = gratis ? 0 : CONFIG.fretes[regiao];
@@ -1019,14 +1028,15 @@ function atualizaCarrinho(){
   $("#continuar").onclick = () => abrir(false);
   $("#selRegiao").onchange = e => { regiao=e.target.value; salvar("popzin_regiao",regiao); atualizaCarrinho(); };
   const montaLink = () => {
-    const linhas = itens.map(({p,q,c,un,combo,corNome})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""} — ${brl(un*q)}`).join("\n");
+    const linhas = itens.map(({p,q,c,combo,corNome,qCheio,valor})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""}${qCheio?` (${qCheio} no preço cheio)`:""} — ${brl(valor)}`).join("\n");
     const obs = $("#obs").value.trim();
     $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
   if($("#pagarPix")) $("#pagarPix").onclick = () => abrirCheckout($("#obs").value.trim());
   $("#finalizar").onclick = () => registrarPedido({
-    itens: itens.map(({p,q,c,un,combo,corNome}) => ({id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), q, chaveiro:c, combo:!!combo, un:+un.toFixed(2), ...(corNome ? {cor:corNome} : {})})),
+    itens: itens.flatMap(({p,q,c,un,combo,corNome,qLanc,qCheio,unCheio}) => { const b = {id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), chaveiro:c, combo:!!combo, ...(corNome ? {cor:corNome} : {})};
+      return [...(qLanc ? [{...b, q:qLanc, un:+un.toFixed(2)}] : []), ...(qCheio ? [{...b, nome:b.nome + " (preço cheio)", q:qCheio, un:+unCheio.toFixed(2), combo:false}] : [])]; }),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
     regiao: ret ? "Retirada pessoalmente" : regiao, freteGratis: gratis, ...(ret ? {entrega:"retirada"} : {}), obs: $("#obs").value.trim().slice(0,300)
   });
@@ -1035,7 +1045,7 @@ function atualizaCarrinho(){
 /* barra flutuante: quanto falta para o frete grátis (aparece com o carrinho fechado) */
 function barraFrete(itens){
   const el = $("#barraFrete"); if(!el) return;
-  const sub = itens.reduce((s,i)=>s+i.un*i.q,0), meta = +CONFIG.freteGratisAcima || 0;
+  const sub = itens.reduce((s,i)=>s+i.valor,0), meta = +CONFIG.freteGratisAcima || 0;
   if(!itens.length || !meta){ el.classList.remove("on"); return; }
   const ok = sub >= meta;
   el.innerHTML = `<div class="bf-txt">${ok ? "🎉 Frete grátis garantido!" : `🚚 Faltam <b>${brl(meta-sub)}</b> para o frete grátis`}</div>
@@ -1164,7 +1174,7 @@ function telaDados(erro){
 let ckCliente = null, ckEntrega = "";
 const itensPedido = () => itensCarrinho().map(i => ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
 function totaisCheckout(uf){
-  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.un*i.q,0), ret = ckEntrega === "retirada";
+  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0), ret = ckEntrega === "retirada";
   const reg = ret ? "retirada" : uf ? regiaoPorUF(uf) : regiao, gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   return {sub, frete, gratis, reg, pix: pixDe(sub)+frete, cartao: sub+frete};
 }
@@ -1311,11 +1321,12 @@ function telaAnalise(p){
 }
 function resumo(){
   const f = $("#ckForm"); if(!f) return;
-  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.un*i.q,0);
+  const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0);
   const ret = ckEntrega === "retirada", uf = f.uf.value, reg = uf ? regiaoPorUF(uf) : regiao;
   const gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   $("#ckResumo").innerHTML = `
-    ${itens.map(i => `<div class="linha"><span>${i.q}× ${escH(i.p.nome)}${i.corNome?` (${escH(i.corNome)})`:""}${i.p.encomenda?" 🛠️":""}${i.c?" 🔑":""}</span><span>${brl(i.un*i.q)}</span></div>`).join("")}
+    ${itens.map(i => `<div class="linha"><span>${i.q}× ${escH(i.p.nome)}${i.corNome?` (${escH(i.corNome)})`:""}${i.p.encomenda?" 🛠️":""}${i.c?" 🔑":""}</span><span>${brl(i.valor)}</span></div>`).join("")}
+    ${itens.some(i => lancLimitado(i.p)) ? `<div class="linha" style="color:var(--suave);font-size:.8rem"><span>🚀 Preço de lançamento: 1 unidade por CPF. Se você já comprou o item antes, ele sai pelo preço cheio.</span></div>` : ""}
     <div class="linha"><span>${ret ? "🏪 Retirada pessoalmente" : `Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}`}</span><span>${gratis ? "Grátis" : brl(frete)}</span></div>
     <div class="linha pix"><span>Desconto Pix (${Math.round(CONFIG.descontoPix*100)}% nos produtos)</span><span>− ${brl(sub*CONFIG.descontoPix)}</span></div>
     <div class="linha total"><b>Total no Pix</b><b>${brl(pixDe(sub)+frete)}</b></div>
@@ -1328,6 +1339,7 @@ function telaPix(p){
   $("#ckCorpo").innerHTML = `
     <div class="ck-pix">
       <div>Pedido <b>${escH(p.id.toUpperCase())}</b> · <b>${brl(p.total)}</b></div>
+      ${(p.itens||[]).some(i => i.jaComprou) ? `<div class="ck-aviso" style="font-size:.85rem;background:#fff6db;border-radius:10px;padding:8px 10px">🚀 Este CPF já comprou ${escH([...new Set(p.itens.filter(i => i.jaComprou).map(i => i.nome.replace(" (preço cheio)","")))].join(", "))} no preço de lançamento, então desta vez sai pelo preço cheio.</div>` : ""}
       <div class="ck-relogio" id="ckRel">5:00</div>
       <div style="font-size:.85rem;color:var(--suave)">para pagar antes que o Pix expire</div>
       ${p.qrImg ? `<img alt="QR Code do Pix" src="data:image/png;base64,${p.qrImg}">` : ""}
