@@ -623,7 +623,7 @@ async function iniciar(){
 }
 
 /* ---------- carrossel de banners ---------- */
-let carIdx = 0, carTimer = null, carN = 1;
+let carIdx = 0, carTimer = null, carN = 1, carPos = 0;   // carPos = posição no trilho (com as cópias das pontas)
 function linkBanner(l){
   if(!l || l === "#catalogo") return {href:"#catalogo"};
   if(l === "wa") return CONFIG.whatsapp ? {href: wa("Olá! Vi o banner no site da PopZin 😊"), ext:true} : {href:"#catalogo"};
@@ -633,7 +633,7 @@ function linkBanner(l){
 function montarCarrossel(){
   const bs = (Array.isArray(CONFIG.banners) ? CONFIG.banners : []).filter(b => b && b.ativo !== false && (b.imagem || b.titulo));
   const trilho = $("#carTrilho");
-  trilho.querySelectorAll(".car-extra").forEach(x => x.remove());
+  trilho.querySelectorAll(".car-extra,.car-clone").forEach(x => x.remove());
   bs.forEach((b,i) => {
     const L = linkBanner(b.link), alvo = `href="${escH(L.href)}"${L.ext ? ' target="_blank" rel="noopener"' : ""}${L.tipo ? ` data-irtipo="${escH(L.tipo)}"` : ""}`;
     const img = b.imagem ? escH(b.imagem) : "";
@@ -645,17 +645,42 @@ function montarCarrossel(){
   });
   carN = trilho.children.length;
   const multi = carN > 1;
+  // loop infinito: cópia do último antes do primeiro e cópia do primeiro depois do último,
+  // assim do último banner ele segue para a direita até o primeiro (e vice-versa) sem voltar rebobinando
+  if(multi){
+    const copia = el => { const c = el.cloneNode(true); c.classList.add("car-clone"); c.classList.remove("car-extra"); c.removeAttribute("id");
+      c.querySelectorAll("[id]").forEach(x => x.removeAttribute("id")); c.setAttribute("aria-hidden", "true"); c.querySelectorAll("a,button").forEach(x => x.tabIndex = -1); if(c.matches("a")) c.tabIndex = -1;
+      c.querySelectorAll("img").forEach(im => im.loading = "eager"); return c; };
+    const reais = [...trilho.children];
+    trilho.prepend(copia(reais[carN - 1])); trilho.append(copia(reais[0]));
+  }
   $("#carAnt").hidden = $("#carProx").hidden = !multi;
   $("#carPontos").innerHTML = multi ? Array.from({length:carN}, (_,i) => `<button type="button" aria-label="Ir para o banner ${i+1}" data-car="${i}"></button>`).join("") : "";
-  irCarrossel(0, true);
+  $("#carTrilho").dataset.semAnim = "1"; irCarrossel(0, true);
+}
+function posCarrossel(pos, animar){
+  const t = $("#carTrilho"); carPos = pos;
+  if(!animar){ t.style.transition = "none"; t.style.transform = `translateX(-${pos*100}%)`; void t.offsetWidth; t.style.transition = ""; }
+  else t.style.transform = `translateX(-${pos*100}%)`;
 }
 function irCarrossel(i, semReiniciar){
-  carIdx = (i + carN) % carN;
-  $("#carTrilho").style.transform = `translateX(-${carIdx*100}%)`;
-  [...$("#carTrilho").children].forEach((s,k) => { s.setAttribute("aria-hidden", k !== carIdx); s.querySelectorAll("a,button").forEach(x => x.tabIndex = k === carIdx ? 0 : -1); });
+  const multi = carN > 1, off = multi ? 1 : 0;
+  // se parou numa cópia (ex.: cliques rápidos), pula sem animar para o banner real equivalente
+  if(multi && (carPos === 0 || carPos === carN + 1)) posCarrossel(carPos === 0 ? carN : 1, false);
+  const alvo = multi ? Math.max(-1, Math.min(carN, i)) : 0;
+  carIdx = (alvo + carN) % carN;
+  posCarrossel(alvo + off, multi && !$("#carTrilho").dataset.semAnim);
+  delete $("#carTrilho").dataset.semAnim;
+  const reais = [...$("#carTrilho").children].filter(x => !x.classList.contains("car-clone"));
+  reais.forEach((s,k) => { s.setAttribute("aria-hidden", k !== carIdx); s.querySelectorAll("a,button").forEach(x => x.tabIndex = k === carIdx ? 0 : -1); });
   $("#carPontos").querySelectorAll("button").forEach((b,k) => b.classList.toggle("on", k === carIdx));
   if(!semReiniciar || !carTimer) autoCarrossel();
 }
+$("#carTrilho").addEventListener("transitionend", e => {
+  if(e.target !== $("#carTrilho") || carN < 2) return;
+  if(carPos === carN + 1) posCarrossel(1, false);        // chegou na cópia do 1º → vira o 1º de verdade
+  else if(carPos === 0) posCarrossel(carN, false);       // chegou na cópia do último → vira o último de verdade
+});
 function autoCarrossel(){ clearInterval(carTimer); if(carN > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) carTimer = setInterval(() => irCarrossel(carIdx + 1, true), 6000); }
 $("#carAnt").onclick = () => irCarrossel(carIdx - 1);
 $("#carProx").onclick = () => irCarrossel(carIdx + 1);
