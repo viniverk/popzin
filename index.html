@@ -1058,9 +1058,9 @@ function barraFrete(itens){
   const el = $("#barraFrete"); if(!el) return;
   const sub = itens.reduce((s,i)=>s+i.valor,0), meta = +CONFIG.freteGratisAcima || 0;
   if(!itens.length || !meta){ el.classList.remove("on"); return; }
-  const ok = sub >= meta;
-  el.innerHTML = `<div class="bf-txt">${ok ? "🎉 Frete grátis garantido!" : `🚚 Faltam <b>${brl(meta-sub)}</b> para o frete grátis`}</div>
-    <div class="barra"><i style="width:${Math.min(100,sub/meta*100)}%"></i></div>
+  const ret = ehRetirada(), ok = ret || sub >= meta;
+  el.innerHTML = `<div class="bf-txt">${ret ? "🏪 Retirada pessoalmente — <b>sem frete</b>" : ok ? "🎉 Frete grátis garantido!" : `🚚 Faltam <b>${brl(meta-sub)}</b> para o frete grátis`}</div>
+    ${ret ? "" : `<div class="barra"><i style="width:${Math.min(100,sub/meta*100)}%"></i></div>`}
     <button class="bf-ver" type="button">Ver carrinho (${itens.reduce((s,i)=>s+i.q,0)})</button>`;
   el.querySelector(".bf-ver").onclick = () => abrir(true);
   el.classList.add("on");
