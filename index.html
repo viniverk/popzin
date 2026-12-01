@@ -318,6 +318,11 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
   .pp-miniaturas button{width:68px;height:68px;flex:0 0 auto;border-radius:12px;border:2px solid transparent;padding:0;overflow:hidden;background:#fff;cursor:pointer}
   .pp-miniaturas button.on{border-color:var(--cor)}
   .pp-miniaturas img{width:100%;height:100%;object-fit:cover}
+  .pp-foto video,.pp-foto iframe{position:relative;width:100%;height:100%;object-fit:contain;border:0;background:transparent}
+  .pp-miniaturas button.mini-video{position:relative;background:#1c1530}
+  .pp-miniaturas button.mini-video img{opacity:.55}
+  .pp-miniaturas button.mini-video::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:1.3rem;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+  .tem-video{position:absolute;right:8px;bottom:8px;background:rgba(28,21,48,.78);color:#fff;font-size:.68rem;font-weight:800;border-radius:99px;padding:3px 8px;pointer-events:none}
   .pp-info{display:grid;gap:10px;background:#fff;border:1px solid var(--borda);border-radius:20px;padding:18px}
   .pp-info h1{margin:0;font-size:clamp(1.3rem,2.4vw,1.7rem);line-height:1.15}
   .pp-info .preco{font-size:1.55rem}
@@ -513,6 +518,16 @@ function carregarTipos(){
 const $ = s => document.querySelector(s);
 const brl = v => v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 /* Imgur entrega versões menores da mesma foto: "l" = 640px, "t" = 160px (bem mais leves que a original) */
+/* vídeo ou GIF do bichinho mexendo (campo "Vídeo" do produto no painel) */
+function videoDe(p){
+  const u = String(p.video || "").trim();
+  if(!/^https:\/\//.test(u)) return null;
+  const yt = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+  if(yt) return { tipo:"youtube", id: yt[1] };
+  if(/\.gif(\?|$)/i.test(u)) return { tipo:"gif", url: u };
+  if(/\.(mp4|webm|mov)(\?|$)/i.test(u)) return { tipo:"video", url: u };
+  return null;
+}
 const mini = (url, tam="l") => { const m = /^(https:\/\/i\.imgur\.com\/[A-Za-z0-9]{5,10})\.(jpe?g|png|webp)$/i.exec(url||""); return m ? `${m[1]}${tam}.${m[2]}` : url; };
 const wa = msg => `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
 
@@ -787,6 +802,7 @@ function card(p){
       ${foto ? `<img src="${mini(foto)}" alt="${escH(p.nome)}" loading="lazy" data-foto-de="${p.id}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" data-orig="${foto}">` : (p.emoji||'🐾')}
       ${selo}
       ${pontosGal(galeriaDe(p, cAtual).length)}
+      ${videoDe(p) ? `<span class="tem-video">▶ vídeo</span>` : ""}
       <button class="fav" data-fav="${p.id}" title="Favoritar">${favs.includes(p.id)?"❤️":"🤍"}</button>
       ${+p.vendidos > 0 ? `<span class="vendidos">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
     </div>
@@ -888,14 +904,24 @@ function fecharProduto(semHistorico){
 }
 function desenharProduto(){
   const p = ppAtual, off = p.de ? Math.round((1-p.preco/p.de)*100) : 0, esg = !p.encomenda && !p.estoque;
-  const cs = coresDe(p), gal = galeriaDe(p, ppCor), foto = gal[ppGi] || gal[0] || "";
+  const cs = coresDe(p), fotos = galeriaDe(p, ppCor), vid = videoDe(p);
+  // o vídeo entra logo depois da foto principal
+  const gal = vid ? [fotos[0] || "", "video", ...fotos.slice(1)].filter((g,i) => g || i === 1) : fotos;
+  if(ppGi >= gal.length) ppGi = 0;
+  const atual = gal[ppGi] || gal[0] || "", ehVideo = atual === "video", foto = ehVideo ? (fotos[0] || "") : atual;
+  const midia = !ehVideo ? (foto ? `<img src="${escH(foto)}" alt="${escH(p.nome)}">` : escH(p.emoji||'🐾'))
+    : vid.tipo === "youtube" ? `<iframe src="https://www.youtube-nocookie.com/embed/${vid.id}?autoplay=1&mute=1&loop=1&playlist=${vid.id}&playsinline=1&rel=0&modestbranding=1" title="Vídeo: ${escH(p.nome)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`
+    : vid.tipo === "gif" ? `<img src="${escH(vid.url)}" alt="${escH(p.nome)} em movimento">`
+    : `<video src="${escH(vid.url)}" autoplay muted loop playsinline controls preload="metadata" aria-label="Vídeo: ${escH(p.nome)}"></video>`;
   const link = `${location.origin}${location.pathname}?p=${p.id}`;
   $("#ppCorpo").innerHTML = `
     <div class="pp-grid">
       <div class="pp-galeria">
-        <div class="pp-foto" style="background-color:${escH(p.cor||'#f5eee9')};--bg:url('${escH(foto).replace(/'/g,"%27")}')">${foto ? `<img src="${escH(foto)}" alt="${escH(p.nome)}">` : escH(p.emoji||'🐾')}
+        <div class="pp-foto" style="background-color:${escH(p.cor||'#f5eee9')};--bg:url('${escH(foto).replace(/'/g,"%27")}')">${midia}
           ${gal.length > 1 ? `<button type="button" class="gal-seta gal-ant" data-ppgal="-1" aria-label="Foto anterior" style="opacity:1">‹</button><button type="button" class="gal-seta gal-prox" data-ppgal="1" aria-label="Próxima foto" style="opacity:1">›</button>` : ""}</div>
-        ${gal.length > 1 ? `<div class="pp-miniaturas">${gal.map((g,i) => `<button type="button" class="${i===ppGi?"on":""}" data-ppfoto="${i}" aria-label="Foto ${i+1}"><img src="${escH(mini(g,"t"))}" alt="" onerror="this.src='${escH(g).replace(/'/g,"%27")}'"></button>`).join("")}</div>` : ""}
+        ${gal.length > 1 ? `<div class="pp-miniaturas">${gal.map((g,i) => g === "video"
+          ? `<button type="button" class="mini-video ${i===ppGi?"on":""}" data-ppfoto="${i}" aria-label="Ver vídeo">${fotos[0] ? `<img src="${escH(mini(fotos[0],"t"))}" alt="">` : ""}</button>`
+          : `<button type="button" class="${i===ppGi?"on":""}" data-ppfoto="${i}" aria-label="Foto ${i+1}"><img src="${escH(mini(g,"t"))}" alt="" onerror="this.src='${escH(g).replace(/'/g,"%27")}'"></button>`).join("")}</div>` : ""}
       </div>
       <div class="pp-info">
         ${p.colecao ? `<div class="colecao">${escH(p.colecao)}</div>` : ""}
@@ -930,7 +956,7 @@ document.querySelector("header .logo").addEventListener("click", sairDoProduto);
 $("#pagProd").addEventListener("click", async e => {
   const p = ppAtual; if(!p) return;
   const g = e.target.closest("[data-ppgal]"), f = e.target.closest("[data-ppfoto]"), c = e.target.closest("[data-ppcor]"), q = e.target.closest("[data-ppqtd]");
-  if(g || f){ const n = galeriaDe(p, ppCor).length; ppGi = f ? +f.dataset.ppfoto : (ppGi + +g.dataset.ppgal + n) % n; desenharProduto(); return; }
+  if(g || f){ const n = galeriaDe(p, ppCor).length + (videoDe(p) ? 1 : 0); ppGi = f ? +f.dataset.ppfoto : (ppGi + +g.dataset.ppgal + n) % n; desenharProduto(); return; }
   if(c){ ppCor = c.dataset.ppcor; corSel[p.id] = ppCor; ppGi = 0; desenharProduto(); return; }
   if(q){ ppQtd = Math.max(1, Math.min(20, ppQtd + +q.dataset.ppqtd)); $("#ppQtdN").textContent = ppQtd; return; }
   if(e.target.id === "ppAdd" || e.target.id === "ppComprar"){

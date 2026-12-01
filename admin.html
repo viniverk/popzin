@@ -407,6 +407,8 @@
             <div id="pFotosExtras" style="display:grid;gap:6px"></div>
             <button type="button" class="btn sec" id="btnAddFoto" style="margin-top:6px">+ foto</button>
           </div>
+          <label>🎬 Vídeo ou GIF do bichinho mexendo (opcional)<input id="pVideo" type="url" placeholder="https://i.imgur.com/abc123.mp4 ou link do YouTube Shorts"></label>
+          <div class="ajuda" id="pVideoAjuda">Aparece logo depois da foto principal, tocando sozinho e sem som. Vídeo curto (5–15 s) mostrando as articulações vende muito. Serve: vídeo ou GIF enviado no <a href="https://imgur.com/upload" target="_blank" rel="noopener">Imgur</a> (cole o link da página ou o endereço do vídeo) ou link do YouTube / YouTube Shorts.</div>
           <div class="ajuda">Envie a foto em <a href="https://imgur.com/upload" target="_blank" rel="noopener">imgur.com/upload</a>, clique com o botão direito na imagem → <b>Copiar endereço da imagem</b> e cole aqui. Link de página do Imgur também serve.</div>
         </div>
         <button type="button" class="btn sec" id="btnTirarFoto">Remover foto</button>
@@ -615,6 +617,22 @@ async function fsListar(colecao){
   return out;
 }
 /* links de foto: aceita link de página do Imgur e transforma no link direto da imagem */
+/* vídeo: Imgur (página, .gifv ou .mp4), .mp4/.webm/.gif direto ou YouTube; devolve "" se não reconhecer */
+function normalizarVideo(url){
+  url = (url||"").trim(); if(!url) return "";
+  let m = url.match(/^https?:\/\/(?:i\.|m\.)?imgur\.com\/([A-Za-z0-9]{5,10})(?:\.(gifv|mp4|webm|gif))?(?:\?.*)?$/);
+  if(m) return m[2] === "gif" ? `https://i.imgur.com/${m[1]}.gif` : `https://i.imgur.com/${m[1]}.mp4`;
+  if(/^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?|shorts\/|embed\/)|youtu\.be\/)/.test(url)) return url;
+  if(/^https:\/\/\S+\.(mp4|webm|mov|gif)(\?\S*)?$/i.test(url)) return url;
+  return null;
+}
+function avaliarVideo(){
+  const v = $("#pVideo").value.trim(), n = normalizarVideo(v), a = $("#pVideoAjuda");
+  $("#pVideo").style.borderColor = v && n === null ? "#c62828" : "";
+  a.style.color = v && n === null ? "#c62828" : "";
+  if(v && n === null) a.textContent = "Link não reconhecido. Use um link do Imgur (vídeo ou GIF), um .mp4 direto ou um link do YouTube.";
+  else if(a.dataset.orig) a.innerHTML = a.dataset.orig;
+}
 function normalizarFoto(url){
   url = (url||"").trim(); if(!url) return "";
   const m = url.match(/^https?:\/\/(?:m\.)?imgur\.com\/(?!a\/|gallery\/)([A-Za-z0-9]{5,10})$/);
@@ -995,7 +1013,7 @@ function abrirModal(p){
   $("#pNome").value = p?.nome || ""; $("#pDesc").value = p?.descricao || ""; $("#pDescConta").textContent = `${$("#pDesc").value.length}/4000`; prevDesc(); montarSelTipo(p?.tipo || tiposLoja()[0]?.id); montarSelColecao(p?.colecao || "");
   $("#pPreco").value = p?.preco ?? ""; $("#pDe").value = p?.de || ""; $("#pCusto").value = p ? (custoDe(p.id) ?? "") : ""; atualizarMargem(); $("#pEstoque").value = p?.estoque ?? 0;
   $("#pVendidos").value = p?.vendidos ?? 0; $("#pPromoQtd").value = p?.promoQtd || ""; $("#pPromoPreco").value = p?.promoPreco || ""; $("#pEmoji").value = p?.emoji || ""; $("#pCor").value = p?.cor || "#f1ebff";
-  $("#pChav").checked = !p?.semChaveiro; $("#pNovo").checked = !!p?.novo; $("#pDestaque").checked = !!p?.destaque; $("#pFoto").value = ""; $("#pFotoUrl").value = p?.foto || "";
+  $("#pChav").checked = !p?.semChaveiro; $("#pNovo").checked = !!p?.novo; $("#pDestaque").checked = !!p?.destaque; $("#pFoto").value = ""; $("#pFotoUrl").value = p?.foto || ""; $("#pVideo").value = p?.video || ""; avaliarVideo();
   $("#pEnc").checked = !!p?.encomenda; $("#pPrazo").value = p?.prazo || ""; modoEncomenda();
   montarCores(p);
   $("#pFotosExtras").innerHTML = ""; (p?.fotos || []).forEach(u => linhaFotoExtra(u));
@@ -1028,6 +1046,7 @@ function linhaFotoExtra(url = ""){
   d.querySelector("button").onclick = () => d.remove();
   $("#pFotosExtras").appendChild(d);
 }
+$("#pVideoAjuda").dataset.orig = $("#pVideoAjuda").innerHTML; $("#pVideo").oninput = avaliarVideo;
 $("#btnAddFoto").onclick = () => { linhaFotoExtra(); document.querySelector("#pFotosExtras > div:last-child input")?.focus(); };
 
 /* sob encomenda: estoque não se aplica */
@@ -1139,6 +1158,9 @@ $("#formProduto").onsubmit = async e => {
     if(modoFB){ if(extras.length) p.fotos = extras; else delete p.fotos; } else if(editando?.fotos) p.fotos = editando.fotos;
     if(cores.length){ p.cores = cores; p.estoque = cores.reduce((s,c) => s + c.estoque, 0); } else delete p.cores;
     const fotoAntiga = editando?.foto || "";
+    const vid = normalizarVideo($("#pVideo").value);
+    if(vid === null) throw new Error("O link do vídeo não foi reconhecido. Use Imgur, .mp4 direto ou YouTube.");
+    if(vid) p.video = vid; else delete p.video;
     if(modoFB){ p.foto = normalizarFoto($("#pFotoUrl").value); }
     else if(novaFoto){
       b.textContent = "Enviando arte...";
