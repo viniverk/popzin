@@ -185,6 +185,9 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
   .card .cor-bola{width:18px;height:18px}
   .colecao{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);font-weight:700}
   .nome{font-weight:700;font-size:.98rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  body.precos-borrados :is(.precos,.mi-combo,.chav b,.v-preco,.g-rodape .linha span:last-child,.g-rodape .falta-frete b,#barraFrete .bf-txt b,.ck-resumo){filter:blur(7px);user-select:none;-webkit-user-select:none;pointer-events:none}
+  body.precos-borrados .selo{display:none}
+  .aviso-borrado{background:#f3edff;color:var(--cor);border-radius:12px;padding:10px 12px;font-weight:800;text-align:center}
   body.sem-precos #btnCarrinho, body.sem-precos #gaveta, body.sem-precos #barraFrete, body.sem-precos .btn-pedido{display:none!important}
   .preco-breve{display:inline-block;font-weight:800;color:var(--cor);background:rgba(123,47,247,.1);border-radius:99px;padding:5px 12px;font-size:.85rem}
   .btn.em-breve{background:#ece6fb;color:var(--cor);cursor:default;box-shadow:none}
@@ -710,6 +713,7 @@ $("#lnkInsta").href = CONFIG.instagram || "#";
 $("#ano").textContent = new Date().getFullYear();
 if(CONFIG.whatsapp){ $("#zapFlut").href = wa("Olá! Vim pelo site da PopZin e tenho uma dúvida 😊"); $("#zapFlut").style.display = ""; }
 document.body.classList.toggle("sem-precos", semPrecos());
+document.body.classList.toggle("precos-borrados", precosBorrados());
 montarDepos();
 montarSobre();
 montarFiltros();
@@ -830,7 +834,12 @@ const temCombo = p => !lancLimitado(p) && +p.promoQtd >= 2 && +p.promoPreco > 0 
 const precoBase = (p, qtd) => temCombo(p) && qtd >= +p.promoQtd ? +p.promoPreco : p.preco;
 
 /* "Esconder preços" (aba Loja do painel): a loja vira só vitrine — sem preços, carrinho ou compras */
-const semPrecos = () => !!CONFIG.precosOcultos;
+/* modo dos preços (aba Loja): "mostrar" (vendendo), "borrar" (preços embaçados, carrinho funciona, sem finalizar)
+   ou "esconder" (só vitrine, sem carrinho). Em "borrar" e "esconder" o servidor recusa pagamentos. */
+const modoPrecos = () => ["mostrar","borrar","esconder"].includes(CONFIG.modoPrecos) ? CONFIG.modoPrecos : (CONFIG.precosOcultos ? "esconder" : "mostrar");
+const semPrecos = () => modoPrecos() === "esconder";
+const precosBorrados = () => modoPrecos() === "borrar";
+const vendasFechadas = () => modoPrecos() !== "mostrar";
 const PRECO_BREVE = `<div class="precos"><span class="preco-breve">✨ Preço em breve</span></div>`;
 function card(p){
   const off = p.de && !semPrecos() ? Math.round((1-p.preco/p.de)*100) : 0;
@@ -1036,7 +1045,7 @@ function atualizaCarrinho(){
   $("#gItens").innerHTML = itens.map(({k,p,q,c,un,combo,falta,corNome,foto,qCheio,qLanc,unCheio})=>`
     <div class="item">
       <div class="mini" style="background:${p.cor||'#f5eee9'}">${foto?`<img src="${mini(foto,"t")}" style="width:100%;height:100%;object-fit:cover;border-radius:12px">`:(p.emoji||'🐾')}</div>
-      <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}${precoLinha({un,qCheio,qLanc,unCheio})}${lancLimitado(p)&&!qCheio?`<div class="dica-combo">🚀 Preço de lançamento: 1 por cliente</div>`:""}${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
+      <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}<span class="v-preco">${precoLinha({un,qCheio,qLanc,unCheio})}</span>${lancLimitado(p)&&!qCheio?`<div class="dica-combo">🚀 Preço de lançamento: 1 por cliente</div>`:""}${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
       <div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>
     </div>`).join("");
   const sub = itens.reduce((s,i)=>s+i.valor,0);
@@ -1046,7 +1055,7 @@ function atualizaCarrinho(){
   const falta = CONFIG.freteGratisAcima - sub;
   const total = sub + frete;
   $("#gRodape").innerHTML = `
-    <div>${ret ? "🏪 Retirada pessoalmente: sem frete!" : gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
+    <div class="falta-frete">${ret ? "🏪 Retirada pessoalmente: sem frete!" : gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
     ${ret ? "" : `<div class="barra"><i style="width:${Math.min(100,sub/CONFIG.freteGratisAcima*100)}%"></i></div>`}
     <label>Entrega
       <select id="selRegiao">${Object.keys(CONFIG.fretes).map(r=>`<option value="${escH(r)}" ${r===regiao?"selected":""}>📦 ${escH(r)}</option>`).join("")}${retiradaOn() ? `<option value="${RET}" ${ret?"selected":""}>🏪 Retirar pessoalmente (grátis)</option>` : ""}</select>
@@ -1057,20 +1066,21 @@ function atualizaCarrinho(){
     <div class="linha total"><span>Total</span><span>${brl(total)}</span></div>
     <div class="linha pix"><span>No Pix (${CONFIG.descontoPix*100}% off nos produtos)</span><span>${brl(pixDe(sub)+frete)}</span></div>
     <input id="obs" placeholder="Observação (cor, presente...)">
+    ${vendasFechadas() ? `<div class="aviso-borrado">✨ Os preços serão revelados no lançamento. Monte seu carrinho e volte para finalizar!</div>` : `
     ${temCheckout() ? `<button class="btn" id="pagarPix" type="button">${temCartao() ? "💳 Finalizar compra · Pix ou cartão" : "⚡ Pagar com Pix"}</button>` : ""}
-    <a class="btn ${temCheckout() ? "sec" : ""}" id="finalizar" target="_blank" rel="noopener" href="#">${temCheckout() ? "Ou peça pelo WhatsApp 💬" : "Finalizar pelo WhatsApp 💬"}</a>
+    <a class="btn ${temCheckout() ? "sec" : ""}" id="finalizar" target="_blank" rel="noopener" href="#">${temCheckout() ? "Ou peça pelo WhatsApp 💬" : "Finalizar pelo WhatsApp 💬"}</a>`}
     <button class="btn sec" id="continuar">← Continuar comprando</button>
     <button class="limpar" id="limpar">Esvaziar carrinho</button>`;
   $("#continuar").onclick = () => abrir(false);
   $("#selRegiao").onchange = e => { regiao=e.target.value; salvar("popzin_regiao",regiao); atualizaCarrinho(); };
-  const montaLink = () => {
+  const montaLink = () => { if(!$("#finalizar")) return;
     const linhas = itens.map(({p,q,c,combo,corNome,qCheio,valor})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""}${qCheio?` (${qCheio} no preço cheio)`:""} — ${brl(valor)}`).join("\n");
     const obs = $("#obs").value.trim();
     $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
   if($("#pagarPix")) $("#pagarPix").onclick = () => abrirCheckout($("#obs").value.trim());
-  $("#finalizar").onclick = () => registrarPedido({
+  if($("#finalizar")) $("#finalizar").onclick = () => registrarPedido({
     itens: itens.flatMap(({p,q,c,un,combo,corNome,qLanc,qCheio,unCheio}) => { const b = {id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), chaveiro:c, combo:!!combo, ...(corNome ? {cor:corNome} : {})};
       return [...(qLanc ? [{...b, q:qLanc, un:+un.toFixed(2)}] : []), ...(qCheio ? [{...b, nome:b.nome + " (preço cheio)", q:qCheio, un:+unCheio.toFixed(2), combo:false}] : [])]; }),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
@@ -1144,7 +1154,7 @@ function fecharCheckout(){ clearInterval(ckTimer); clearInterval(ckPoll); desmon
 $("#ckFechar").onclick = fecharCheckout;
 
 function abrirCheckout(obs){
-  if(semPrecos()) return;
+  if(vendasFechadas()) return;
   ckObs = obs || ""; ckEntrega = ehRetirada() ? "retirada" : "entrega"; abrir(false);
   $("#ck").classList.add("on"); $("#ck").setAttribute("aria-hidden","false");
   telaDados();

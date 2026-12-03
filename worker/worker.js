@@ -204,7 +204,7 @@ async function registrarUsoLanc(env, dados) {
 }
 
 function calcular(itensPedidos, produtos, cfg, uf, retirada, lancJaUsado = new Set()) {
-  if (cfg.precosOcultos) throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
+  if (cfg.precosOcultos || cfg.modoPrecos === "borrar" || cfg.modoPrecos === "esconder") throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
   if (!Array.isArray(itensPedidos) || !itensPedidos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
   const porProduto = {}, porCor = {};
