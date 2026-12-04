@@ -1241,10 +1241,29 @@ async function gerarPix(){
 const MP_PK = () => (CK.mpPublicKey || "").trim();
 function temCartao(){ return !!MP_PK(); }
 const maxParcelas = () => Math.max(1, Math.min(12, +CONFIG.maxParcelas || 6));
-function telaEscolha(){
+/* lançamentos no carrinho: pergunta ao servidor o valor certo para este CPF antes de mostrar Pix/cartão */
+let ckCot = null;
+async function cotarLancamento(){
+  ckCot = null;
+  if(!API || !itensCarrinho().some(i => lancLimitado(i.p))) return;
+  try{
+    const r = await fetch(`${API}/cotacao`, {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido() })});
+    if(r.ok) ckCot = await r.json();
+  }catch(e){}
+}
+const avisoJaComprou = () => { const n = [...new Set((ckCot?.itens || []).filter(i => i.jaComprou).map(i => i.nome.replace(" (preço cheio)","")))];
+  return n.length ? `<div style="font-size:.85rem;background:#fff6db;border-radius:10px;padding:8px 10px">🚀 Este CPF já comprou ${escH(n.join(", "))} no preço de lançamento, então desta vez ${n.length > 1 ? "eles saem" : "sai"} pelo preço cheio. Os valores abaixo já estão certos.</div>` : ""; };
+async function telaEscolha(){
+  if(itensCarrinho().some(i => lancLimitado(i.p))){
+    $("#ckTitulo").textContent = "Como você quer pagar?";
+    $("#ckCorpo").innerHTML = `<div class="ck-aguarde"><i></i> Conferindo os valores…</div>`;
+    await cotarLancamento();
+  } else ckCot = null;
   const t = totaisCheckout(ckCliente.uf), mx = maxParcelas();
+  if(ckCot){ t.pix = ckCot.totalPix; t.cartao = ckCot.total; }
   $("#ckTitulo").textContent = "Como você quer pagar?";
-  $("#ckCorpo").innerHTML = `
+  $("#ckCorpo").innerHTML = `${avisoJaComprou()}
     <button class="ck-opcao" type="button" id="opPix">
       <span class="ck-op-ico">⚡</span>
       <span class="ck-op-txt"><b>Pix</b><small>Aprovação na hora · ${Math.round(CONFIG.descontoPix*100)}% de desconto nos produtos</small></span>
@@ -1290,9 +1309,10 @@ async function desmontarBrick(){ try{ await brickCartao?.unmount(); }catch(e){} 
 async function desmontarCartao(){ await desmontarBrick(); try{ if(tsWidget !== null) window.turnstile.remove(tsWidget); }catch(e){} tsWidget = null; }
 async function telaCartao(){
   const t = totaisCheckout(ckCliente.uf);
+  if(ckCot) t.cartao = ckCot.total;
   $("#ckTitulo").textContent = "Pagar com cartão";
   $("#ckCorpo").innerHTML = `
-    <div class="ck-resumo"><div class="linha total"><b>Total no cartão</b><b>${brl(t.cartao)}</b></div></div>
+    ${avisoJaComprou()}<div class="ck-resumo"><div class="linha total"><b>Total no cartão</b><b>${brl(t.cartao)}</b></div></div>
     <details class="ck-parc" id="ckParc" ${maxParcelas() > 1 ? "" : "hidden"}><summary>Ver parcelas no crédito</summary><div id="ckParcLista"><div class="ck-aguarde"><i></i> Consultando…</div></div></details>
     <div id="ckErroCartao"></div>
     <div id="ckTs" style="display:flex;justify-content:center"></div>

@@ -246,6 +246,11 @@
         <div class="duas" style="margin-top:6px"><div><b style="font-size:.85rem">Lucro por produto</b><div id="vLucroProd"></div></div><div><b style="font-size:.85rem">Margem por produto</b><div id="vMargemProd"></div></div></div>
         <div class="ajuda aviso-custo" id="vLucroAviso"></div>
       </div>
+      <div class="cartao larga" id="cartaoEspera"><h3>🔔 Lista de espera do lançamento <small style="font-weight:600;color:var(--suave);font-size:.75rem">(inscritos na página "Aguarde o lançamento")</small></h3>
+        <div id="esperaResumo" class="ajuda" style="margin:0 0 8px"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn sec" type="button" id="btnEsperaCsv">⬇️ Baixar lista (CSV)</button></div>
+        <div id="esperaLista" style="max-height:320px;overflow:auto"></div>
+      </div>
       <div class="cartao larga"><h3>Visitas e pedidos por dia</h3><div id="vGrafico"></div></div>
       <div class="duas">
         <div class="cartao larga"><h3>🏆 Mais pedidos</h3><div id="vTopPedidos"></div></div>
@@ -1303,8 +1308,29 @@ async function carregarVendas(){
     const [eventos, pedidos] = await Promise.all([fsConsulta("eventos", desde), fsConsulta("pedidos", desde)]);
     vendasCache = {eventos, pedidos, dias, desde};
     desenharVendas();
+    carregarEspera();
   }catch(e){ $("#vKpis").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
 }
+/* lista de espera: o servidor manda o e-mail do lançamento sozinho quando chega a data e a loja está com "Mostrar preços" */
+let espera = [];
+async function carregarEspera(){
+  try{ espera = (await fsListar("espera")).filter(Boolean).sort((a,b) => String(b.em).localeCompare(String(a.em))); }
+  catch(e){ $("#esperaResumo").innerHTML = /403|permiss/i.test(e.message) ? "⚠️ Para ver a lista, publique as regras novas do Firestore (bloco <b>espera</b>)." : esc(e.message); $("#esperaLista").innerHTML = ""; return; }
+  const av = espera.filter(x => x.avisado).length;
+  $("#esperaResumo").innerHTML = espera.length
+    ? `<b>${espera.length}</b> inscrito(s) · ${av ? `<b>${av}</b> já avisado(s) por e-mail` : "o e-mail do lançamento sai sozinho no dia 18/12, quando a loja estiver com \"Mostrar preços\" (até 80 por dia)"}`
+    : "Ninguém se inscreveu ainda. O formulário está na página de popzin.com.br.";
+  $("#esperaLista").innerHTML = espera.length ? `<table><thead><tr><th>E-mail</th><th>Nome</th><th>WhatsApp</th><th>Quando</th><th>Avisado</th></tr></thead><tbody>${espera.map(x => `<tr>
+      <td>${esc(x.email)}</td><td>${esc(x.nome || "—")}</td><td>${x.whatsapp ? `<a href="https://wa.me/55${esc(String(x.whatsapp).replace(/^55/,""))}" target="_blank" rel="noopener">${esc(x.whatsapp)}</a>` : "—"}</td>
+      <td>${x.em ? new Date(x.em).toLocaleString("pt-BR", {dateStyle:"short", timeStyle:"short"}) : ""}</td><td>${x.avisado ? "✅" : "⏳"}</td></tr>`).join("")}</tbody></table>` : "";
+}
+$("#btnEsperaCsv").onclick = () => {
+  if(!espera.length) return toast("A lista está vazia.");
+  const cel = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+  const csv = "\ufeff" + ["email;nome;whatsapp;inscrito_em;avisado", ...espera.map(x => [x.email, x.nome, x.whatsapp, x.em, x.avisado ? "sim" : "não"].map(cel).join(";"))].join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = `lista-espera-popzin-${new Date().toISOString().slice(0,10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
 $("#vPeriodo").onchange = carregarVendas;
 $("#vAtualizar").onclick = carregarVendas;
 

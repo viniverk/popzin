@@ -34,6 +34,10 @@ export default {
         return json(await pagarCartao(req, env, url), 200, cors); }
       const m = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})$/);
       if (req.method === "GET" && m) return json(await statusPedido(m[1], url.searchParams.get("t") || "", env), 200, cors);
+      if (req.method === "POST" && url.pathname === "/cotacao") { await limitar(env.LIMITE_PIX, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
+        return json(await cotacao(req, env), 200, cors); }
+      if (req.method === "POST" && url.pathname === "/espera") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
+        return json(await entrarEspera(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/buscar") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
@@ -48,7 +52,7 @@ export default {
       return json({ erro: e.publico || "Não foi possível concluir agora. Tente de novo em instantes." }, status, cors);
     }
   },
-  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); },
+  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); ctx.waitUntil(avisarEspera(env).catch(e => console.error("espera", e.message))); },
 };
 
 /* ---------------------------------------------------------------- util */
@@ -294,6 +298,73 @@ function infoAdicional(calc, cliente) {
              ...(cliente.cep ? { address: { zip_code: cliente.cep, street_name: cliente.rua, street_number: cliente.numero } } : {}) },
     ...(cliente.cep ? { shipments: { receiver_address: { zip_code: cliente.cep, state_name: cliente.uf, city_name: cliente.cidade, street_name: cliente.rua, street_number: cliente.numero } } } : {}),
   };
+}
+
+/* Cotação antes de pagar: o mesmo cálculo do pagamento (com o limite do preço de lançamento por CPF),
+   para o checkout mostrar o valor certo antes do cliente escolher Pix ou cartão. Não cria nada. */
+async function cotacao(req, env) {
+  const b = await req.json().catch(() => null);
+  if (!b) throw erroPublico("Dados inválidos.");
+  const cliente = lerCliente(b);
+  const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
+  const retirada = b.entrega === "retirada";
+  if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
+  return { total: calc.total, totalPix: calc.totalPix, sub: calc.sub, frete: calc.frete,
+           itens: calc.itens.map(i => ({ id: i.id, nome: i.nome, q: i.q, un: i.un, ...(i.cheio ? { cheio: true } : {}), ...(i.jaComprou ? { jaComprou: true } : {}) })) };
+}
+
+/* ------------------------------------------------ lista de espera do lançamento
+   A página "Aguarde o lançamento" manda o e-mail (e, se quiser, nome e WhatsApp). Fica na coleção "espera"
+   (só o administrador lê). Quando chega a data do lançamento E a loja está com "Mostrar preços",
+   o cron manda um e-mail para cada inscrito, no máximo ESPERA_POR_DIA por dia (padrão 80, por causa do
+   limite de 100 e-mails/dia do plano grátis do Resend). */
+const LANCAMENTO = env => Date.parse(env.LANCAMENTO || "2026-12-18T00:00:00-03:00");
+const idEspera = async email => "e" + hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-espera:" + email))).slice(0, 40);
+const docJ = obj => JSON.stringify({ fields: { json: { stringValue: JSON.stringify(obj) } } });
+async function entrarEspera(req, env) {
+  const b = await req.json().catch(() => ({}));
+  if (b.site) return { ok: true };                                             // armadilha para robôs (campo escondido)
+  const email = String(b.email || "").trim().toLowerCase();
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(email)) throw erroPublico("Digite um e-mail válido.");
+  const whats = String(b.whatsapp || "").replace(/\D/g, "").slice(0, 13);
+  if (whats && whats.length < 10) throw erroPublico("Confira o WhatsApp com DDD (ou deixe em branco).");
+  const id = await idEspera(email);
+  if (await fs(env, `/espera/${id}`)) return { ok: true, ja: true };
+  await fs(env, `/espera/${id}`, { method: "PATCH", body: docJ({ id, email, nome: so(b.nome, 60), whatsapp: whats, em: new Date().toISOString(), avisado: false }) });
+  return { ok: true };
+}
+async function avisarEspera(env) {
+  if (!env.RESEND_API_KEY || Date.now() < LANCAMENTO(env)) return;
+  const cfg = await lerConfig(env);
+  if (cfg.precosOcultos || ["borrar", "esconder"].includes(cfg.modoPrecos)) return;   // só avisa com a loja vendendo
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), limite = +env.ESPERA_POR_DIA || 80;
+  const ctrl = lerJson(await fs(env, "/config/esperaEnvio") || {}) || {};
+  let enviadosHoje = ctrl.dia === hoje ? +ctrl.enviados || 0 : 0;
+  if (enviadosHoje >= limite) return;
+  const docs = []; let pagina = "";
+  do { const j = await fs(env, `/espera?pageSize=300${pagina ? "&pageToken=" + encodeURIComponent(pagina) : ""}`); (j?.documents || []).forEach(d => docs.push(d)); pagina = j?.nextPageToken || ""; } while (pagina);
+  const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/$/, "");
+  for (const d of docs) {
+    if (enviadosHoje >= limite) break;
+    const e = lerJson(d); if (!e || e.avisado || !e.email) continue;
+    const ola = e.nome ? `Oi, ${escE(String(e.nome).split(" ")[0])}!` : "Oi!";
+    const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#1d1640;text-align:center">
+      <img src="${site}/img/marca/logo-mascote.webp" alt="PopZin" width="160" style="border-radius:16px">
+      <h2 style="color:#7b2ff7;margin:14px 0 6px">${ola} A PopZin abriu! 🎉</h2>
+      <p style="margin:0 0 18px">Você pediu para ser avisado do lançamento. Os bichinhos já estão na loja — os lançamentos têm preço especial, 1 por cliente.</p>
+      <p><a href="${site}/" style="background:#7b2ff7;color:#fff;padding:12px 20px;border-radius:12px;text-decoration:none;font-weight:bold">Ver a loja</a></p>
+      <p style="font-size:12px;color:#77729a;margin-top:22px">Você recebeu este e-mail porque se inscreveu na lista de espera em popzin.com.br. É um aviso único.</p></div>`;
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `espera-${e.id}` },
+      body: JSON.stringify({ from: env.EMAIL_DE || "PopZin <pedidos@popzin.com.br>", to: [e.email], subject: "🎉 A PopZin abriu! Seus bichinhos estão te esperando",
+        html, text: `${ola} A PopZin abriu! Você pediu para ser avisado do lançamento. Veja a loja: ${site}/\n\nVocê recebeu este e-mail porque se inscreveu na lista de espera em popzin.com.br. É um aviso único.` }),
+    });
+    if (!r.ok) { console.error("espera resend", r.status, (await r.text()).slice(0, 200)); if (r.status === 429) break; continue; }
+    enviadosHoje++;
+    await fs(env, `/espera/${e.id}`, { method: "PATCH", body: docJ({ ...e, avisado: true, avisadoEm: new Date().toISOString() }) });
+    await fs(env, "/config/esperaEnvio", { method: "PATCH", body: docJ({ dia: hoje, enviados: enviadosHoje }) });
+  }
 }
 
 async function criarPix(req, env, url) {

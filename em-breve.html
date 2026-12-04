@@ -52,6 +52,23 @@
   .contador small{display:block;margin-top:4px;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#9a9cc4}
 
   .texto{color:#c9cbe6;line-height:1.55;max-width:440px}
+  .espera{width:100%;background:linear-gradient(180deg,rgba(123,47,247,.22),rgba(123,47,247,.08));border:1px solid rgba(205,184,255,.35);border-radius:22px;padding:18px;display:grid;gap:10px;text-align:left}
+  .espera h2{font:800 1.25rem/1.15 'Baloo 2',cursive;text-align:center}
+  .espera p.sub{color:#c9cbe6;font-size:.88rem;text-align:center;margin-top:-4px}
+  .espera .campos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .espera input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(5,6,15,.55);color:#fff;font:700 .95rem Nunito,sans-serif}
+  .espera input::placeholder{color:#8c8eb5}
+  .espera input:focus{outline:2px solid #9b5bff;border-color:transparent}
+  .espera .email{grid-column:1/-1}
+  .espera button{border:0;border-radius:99px;padding:13px 18px;font:800 1rem Nunito,sans-serif;color:#1a0b3d;background:var(--ouro);cursor:pointer;box-shadow:0 8px 24px rgba(255,197,49,.3)}
+  .espera button[disabled]{opacity:.65;cursor:wait}
+  .espera .legal{font-size:.72rem;color:#8c8eb5;text-align:center}
+  .espera .legal a{color:#cdb8ff}
+  .espera .msg{border-radius:12px;padding:10px 12px;font-weight:700;font-size:.9rem;text-align:center}
+  .espera .msg.ok{background:rgba(46,158,91,.2);color:#9ff0bf}
+  .espera .msg.erro{background:rgba(198,40,40,.22);color:#ffb4b4}
+  .isca{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+  @media (max-width:420px){.espera .campos{grid-template-columns:1fr}}
   .links{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
   .links a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:#fff;font-weight:800;
     padding:12px 18px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);transition:transform .15s,background .15s}
@@ -78,9 +95,22 @@
     <div><b id="cMin">--</b><small>min</small></div>
     <div><b id="cSeg">--</b><small>seg</small></div>
   </div>
-  <p class="texto">Bichinhos articulados e colecionáveis impressos em 3D, feitos com carinho. Entre no grupo VIP para ser avisado na hora e garantir os primeiros! 💜</p>
+  <p class="texto">Bichinhos articulados e colecionáveis impressos em 3D, feitos com carinho. 💜</p>
+  <form class="espera" id="fEspera" novalidate>
+    <h2>🔔 Me avise quando abrir</h2>
+    <p class="sub">Deixe seu e-mail e a gente te avisa assim que a loja abrir — os lançamentos têm preço especial, 1 por cliente.</p>
+    <div class="campos">
+      <input class="email" name="email" type="email" required autocomplete="email" maxlength="120" placeholder="Seu melhor e-mail" aria-label="E-mail">
+      <input name="nome" autocomplete="given-name" maxlength="60" placeholder="Nome (opcional)" aria-label="Nome">
+      <input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="WhatsApp (opcional)" aria-label="WhatsApp">
+      <input class="isca" name="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+    </div>
+    <button type="submit">Quero ser avisado</button>
+    <div id="esperaMsg" aria-live="polite"></div>
+    <p class="legal">Usamos seus dados só para o aviso do lançamento. <a href="/politica.html" target="_blank" rel="noopener">Política de privacidade</a></p>
+  </form>
   <div class="links">
-    <a class="prim" id="lVip" href="#" target="_blank" rel="noopener" hidden>⭐ Entrar no grupo VIP</a>
+    <a id="lVip" href="#" target="_blank" rel="noopener" hidden>⭐ Entrar no grupo VIP</a>
     <a id="lInsta" href="#" target="_blank" rel="noopener" hidden>📸 Instagram</a>
     <a id="lZap" href="#" target="_blank" rel="noopener" hidden>💬 WhatsApp</a>
   </div>
@@ -114,6 +144,29 @@ document.getElementById("ano").textContent = new Date().getFullYear();
     e.style.cssText = `left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:${(Math.random()*4).toFixed(2)}s;transform:scale(${(.5+Math.random()).toFixed(2)})`;
     box.appendChild(e); } }
 
+/* lista de espera: manda para o servidor; no dia do lançamento cada inscrito recebe um e-mail */
+{ const f = document.getElementById("fEspera"), msg = document.getElementById("esperaMsg");
+  const API = ((window.POPZIN_CHECKOUT || {}).api || "").replace(/\/+$/, "");
+  const aviso = (t, ok) => { msg.className = "msg " + (ok ? "ok" : "erro"); msg.textContent = t; };
+  try{ if(localStorage.getItem("popzin_espera")) { aviso("✅ Você já está na lista! A gente te avisa no dia 18. 💜", true); } }catch(e){}
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const email = f.email.value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)){ aviso("Digite um e-mail válido."); f.email.focus(); return; }
+    if(!API){ aviso("Não foi possível se inscrever agora. Tente de novo mais tarde."); return; }
+    const bt = f.querySelector("button"); bt.disabled = true; bt.textContent = "Enviando…";
+    try{
+      const r = await fetch(`${API}/espera`, { method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ email, nome: f.nome.value.trim(), whatsapp: f.whatsapp.value.trim(), site: f.site.value }) });
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok) throw new Error(j.erro || "Não foi possível se inscrever agora.");
+      aviso(j.ja ? "✅ Esse e-mail já estava na lista! A gente te avisa no dia 18. 💜" : "🎉 Prontinho! Você vai receber um e-mail assim que a loja abrir.", true);
+      try{ localStorage.setItem("popzin_espera", "1"); }catch(e){}
+      f.reset();
+    }catch(e){ aviso(e.message); }
+    finally{ bt.disabled = false; bt.textContent = "Quero ser avisado"; }
+  };
+}
 /* links do grupo VIP, Instagram e WhatsApp: os mesmos da aba Loja do painel */
 (async () => {
   const FB = window.POPZIN_FIREBASE || {};

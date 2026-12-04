@@ -58,6 +58,11 @@ service cloud.firestore {
       allow read, write: if ehAdmin();
     }
 
+    // lista de espera do lançamento (página "Aguarde o lançamento"): só administradores leem; o servidor grava
+    match /espera/{id} {
+      allow read, write: if ehAdmin();
+    }
+
     // qualquer outra coisa: bloqueado
     match /{documento=**} {
       allow read, write: if false;
