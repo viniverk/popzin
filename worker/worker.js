@@ -165,7 +165,10 @@ async function lerCustos(env) {
     return m;
   } catch { return {}; }
 }
-const comCusto = (itens, custos) => itens.map(i => custos[+i.id] ? { ...i, custoUn: custos[+i.id] } : i);
+const comCusto = (itens, custos) => itens.map(i => {
+  if (Array.isArray(i.componentes)) { const cs = i.componentes.map(c => custos[+c.id]); return cs.every(v => v > 0) ? { ...i, custoUn: r2(cs.reduce((s, v) => s + v, 0)) } : i; }
+  return custos[+i.id] ? { ...i, custoUn: custos[+i.id] } : i;
+});
 async function lerConfig(env) { const d = await fs(env, "/config/loja"); return (d && lerJson(d)) || {}; }
 async function lerPedido(env, id) { const d = await fs(env, `/pedidos/${id}`); return d ? { doc: d, dados: lerJson(d) || {}, status: d.fields.status?.stringValue } : null; }
 function camposPedido(dados, status, extra = {}) {
@@ -207,11 +210,27 @@ async function registrarUsoLanc(env, dados) {
       .catch(e => console.error("usoLanc", dados.id, e.message));
 }
 
-function calcular(itensPedidos, produtos, cfg, uf, retirada, lancJaUsado = new Set()) {
+/* Combo Mini Pop (aba Loja → comboMini): o cliente escolhe N minis pagos + 1 de brinde, todos do tipo configurado,
+   pode repetir. Paga os N mais caros dos escolhidos (o mais barato sai de brinde; com preços iguais, tanto faz). */
+const comboCfg = cfg => { const c = cfg.comboMini || {};
+  return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: so(c.nome, 40) || "Combo Mini Pop" }; };
+
+function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado = new Set()) {
   if (cfg.precosOcultos || cfg.modoPrecos === "borrar" || cfg.modoPrecos === "esconder") throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
-  if (!Array.isArray(itensPedidos) || !itensPedidos.length) throw erroPublico("Carrinho vazio.");
+  if (!Array.isArray(itensPedidosBrutos) || !itensPedidosBrutos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
+  const itensPedidos = itensPedidosBrutos.filter(it => it && !it.combo), combosPedidos = itensPedidosBrutos.filter(it => it && it.combo);
+  const cc = comboCfg(cfg);
+  if (combosPedidos.length && !cc.ativo) throw erroPublico(`O ${cc.nome} não está disponível no momento. Atualize a página.`);
+  if (combosPedidos.length > 10) throw erroPublico("Máximo de 10 combos por pedido.");
   const porProduto = {}, porCor = {};
+  for (const cb of combosPedidos) {
+    if (!Array.isArray(cb.itens) || cb.itens.length !== cc.pagos + cc.gratis) throw erroPublico(`Escolha ${cc.pagos + cc.gratis} minis para cada ${cc.nome}.`);
+    for (const c of cb.itens) {
+      porProduto[+c.id] = (porProduto[+c.id] || 0) + 1;
+      if (c.cor) porCor[`${+c.id}@${c.cor}`] = (porCor[`${+c.id}@${c.cor}`] || 0) + 1;
+    }
+  }
   for (const it of itensPedidos) {
     const q = Math.max(0, Math.floor(+it.q || 0));
     porProduto[+it.id] = (porProduto[+it.id] || 0) + q;
@@ -251,6 +270,30 @@ function calcular(itensPedidos, produtos, cfg, uf, retirada, lancJaUsado = new S
     if (qLanc > 0) itens.push({ ...base, nome, q: qLanc, combo, un, ...(limitado ? { lanc: true } : {}) });
     if (qCheio > 0) itens.push({ ...base, nome: nome + " (preço cheio)", q: qCheio, combo: false, un: r2(+p.de + (chav ? precoChav : 0)), cheio: true,
                                  ...(lancJaUsado.has(+p.id) ? { jaComprou: true } : {}) });
+  }
+  // combos: confere cada mini (tipo do combo, ativo, cor e estoque somando tudo do pedido) e cobra os N mais caros
+  for (const cb of combosPedidos) {
+    const comps = cb.itens.map((c, k) => {
+      const p = produtos.find(x => +x.id === +c.id);
+      if (!p || p.ativo === false) throw erroPublico("Um mini do combo não está mais disponível. Atualize a página.");
+      if (String(p.tipo || "") !== cc.tipo) throw erroPublico(`${p.nome} não faz parte do ${cc.nome}.`);
+      const enc = !!p.encomenda;
+      if (!enc && porProduto[+p.id] > (+p.estoque || 0)) throw erroPublico(`Estoque insuficiente de ${p.nome} (disponível: ${+p.estoque || 0}).`);
+      const cores = Array.isArray(p.cores) ? p.cores : [];
+      let cor = "", corId = "";
+      if (cores.length) {
+        const co = cores.find(x => x.id === String(c.cor || ""));
+        if (!co) throw erroPublico(`Escolha a cor de ${p.nome} no combo. Atualize a página.`);
+        const disp = enc ? Infinity : estoqueCor(co);
+        if (porCor[`${+p.id}@${co.id}`] > disp) throw erroPublico(`Estoque insuficiente de ${p.nome} na cor ${co.nome} (disponível: ${Math.max(0, disp)}).`);
+        cor = String(co.nome).slice(0, 40); corId = co.id;
+      }
+      return { id: +p.id, nome: p.nome + (cor ? ` — ${cor}` : ""), preco: +p.preco || 0, ...(cor ? { cor, corId } : {}), ...(enc ? { encomenda: true } : {}), ...(k >= cc.pagos ? { brinde: true } : {}) };
+    });
+    const un = r2([...comps].map(c => c.preco).sort((a, b) => b - a).slice(0, cc.pagos).reduce((s, v) => s + v, 0));
+    const pagos = comps.filter(c => !c.brinde).map(c => c.nome), brindes = comps.filter(c => c.brinde).map(c => c.nome);
+    itens.push({ id: 0, combo: "mini", nome: `🎁 ${cc.nome}: ${pagos.join(", ")} + ${brindes.join(", ")} (brinde)`, q: 1, un, chaveiro: false,
+                 componentes: comps.map(({ preco, ...c }) => c), ...(comps.some(c => c.encomenda) ? { encomenda: true } : {}) });
   }
   const sub = r2(itens.reduce((s, i) => s + i.un * i.q, 0));
   const regiao = retirada ? "Retirada pessoalmente" : regiaoPorUF(cfg.fretes, uf);
@@ -566,7 +609,9 @@ async function aplicarPagamento(env, ped, pg) {
   // baixa de estoque e soma de vendidos
   const produtos = await listarProdutos(env);
   const soma = {}, somaCor = {};
-  for (const it of ped.dados.itens || []) {
+  const unidades = (ped.dados.itens || []).flatMap(it => Array.isArray(it.componentes) ? it.componentes.map(c => ({ ...c, q: (+it.q || 1) })) : [it]);   // combo = cada mini
+  for (const it of unidades) {
+    if (!+it.id) continue;
     soma[it.id] = (soma[it.id] || 0) + it.q;
     if (it.corId) { somaCor[it.id] = somaCor[it.id] || {}; somaCor[it.id][it.corId] = (somaCor[it.id][it.corId] || 0) + it.q; }
   }

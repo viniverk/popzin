@@ -187,6 +187,27 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
   .nome{font-weight:700;font-size:.98rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   body.precos-borrados :is(.precos,.mi-combo,.chav b,.v-preco,.g-rodape .linha span:last-child,.g-rodape .falta-frete b,#barraFrete .bf-txt b,.ck-resumo){filter:blur(7px);user-select:none;-webkit-user-select:none;pointer-events:none}
   body.precos-borrados .selo{display:none}
+  .combo-info{background:linear-gradient(90deg,#7b2ff7,#14b8e8);color:#fff;border-radius:16px;padding:12px 16px;margin:0 0 14px;font-size:.95rem;line-height:1.4}
+  .monta-combo{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;width:min(560px,calc(100% - 20px));background:#fff;border-radius:20px;
+    box-shadow:0 14px 40px rgba(40,20,90,.28);padding:12px 14px;display:grid;gap:10px;border:2px solid #e4d9ff}
+  .monta-combo[hidden]{display:none}
+  .mc-topo{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.92rem}
+  .mc-topo span{color:var(--cor);font-weight:800}
+  .mc-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,68px));justify-content:center;gap:8px}
+  .mc-slot{position:relative;aspect-ratio:1;border-radius:14px;border:2px dashed #cdbdf5;background:#f7f3ff;color:#9b8ac9;font:800 1rem Nunito,sans-serif;display:grid;place-items:center;overflow:hidden;cursor:default;padding:0}
+  .mc-slot.cheio{border-style:solid;border-color:var(--cor);cursor:pointer;background:#fff}
+  .mc-slot img{width:100%;height:100%;object-fit:cover}
+  .mc-slot.brinde{border-color:#ffc531;background:#fff8e1}
+  .mc-slot small{position:absolute;bottom:2px;left:0;right:0;font-size:.55rem;text-transform:uppercase;color:#b07d00;background:rgba(255,248,225,.9)}
+  .mc-slot i{position:absolute;top:2px;right:3px;font-style:normal;font-size:.65rem;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:16px;height:16px;display:grid;place-items:center}
+  .mc-acoes{display:flex;gap:8px}
+  .mc-acoes .btn{flex:1 1 auto;width:auto;white-space:nowrap;padding-left:14px;padding-right:14px}
+  .mc-acoes #mcLimpar{flex:0 0 auto}
+  .mc-acoes .btn[disabled]{opacity:.55;cursor:default}
+  body.montando #barraFrete{display:none!important}
+  body.gaveta-aberta .monta-combo,body.pp-aberta .monta-combo:not(:has(.cheio)){display:none}
+  body.montando #zapFlut{bottom:235px}
+  body.montando .grade{padding-bottom:170px}
   .aviso-borrado{background:#f3edff;color:var(--cor);border-radius:12px;padding:10px 12px;font-weight:800;text-align:center}
   body.sem-precos #btnCarrinho, body.sem-precos #gaveta, body.sem-precos #barraFrete, body.sem-precos .btn-pedido{display:none!important}
   .preco-breve{display:inline-block;font-weight:800;color:var(--cor);background:rgba(123,47,247,.1);border-radius:99px;padding:5px 12px;font-size:.85rem}
@@ -404,6 +425,7 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
     <div class="pp-corpo" id="ppCorpo"></div>
   </section>
   <div class="contagem" id="contagem"></div>
+  <div class="combo-info" id="comboInfo" hidden></div>
   <div class="grade" id="grade"></div>
 
   <section class="bloco" id="depoBloco" hidden>
@@ -542,6 +564,8 @@ function salvar(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){}
 
 let estado = { tipo:"todos", colecao:"", ordem:"destaque", busca:"", soFavs:false };
 let carrinho = ler("popzin_carrinho", {});   // {id: qtd}
+let combos = ler("popzin_combos", []);       // Combo Mini Pop no carrinho: [{uid, itens:[{id,cor}]}]
+let montagem = [];                            // combo sendo montado: [{id,cor}]
 let favs = ler("popzin_favs", []);
 let regiao = ler("popzin_regiao", "");
 const RET = "Retirar pessoalmente";                                      // opção de retirada (frete grátis)
@@ -763,6 +787,9 @@ function pixDe(v){ return v*(1-CONFIG.descontoPix); }
 function mostrarCarregando(){ $("#grade").innerHTML = `<div class="vazio">Carregando catálogo... 🐾</div>`; }
 
 function render(){
+  { const cc = comboCfgC(), info = $("#comboInfo");
+    if(info) info.innerHTML = `<b>🎁 ${escH(cc.nome)}</b> — escolha <b>${cc.pagos} minis</b> e ganhe ${cc.gratis > 1 ? `mais ${cc.gratis}` : "o " + (cc.pagos + 1) + "º"} de <b>brinde</b>! Pode repetir. Toque em "Escolher para o combo" em cada um.`;
+    setTimeout(desenharMontagem); }
   document.querySelectorAll(".aba").forEach(b=>b.classList.toggle("ativa", !estado.soFavs && b.dataset.tipo===estado.tipo));
   let lista = PRODUTOS.filter(p =>
     (estado.soFavs ? favs.includes(p.id) : true) &&
@@ -802,7 +829,8 @@ const corDe = (p, id) => coresDe(p).find(c => c.id === id) || null;
 const estoqueCor = c => !c || c._enc ? Infinity : c.esgotado ? 0 : (c.estoque === undefined || c.estoque === null || c.estoque === "" ? Infinity : Math.max(0, +c.estoque || 0));
 const semCor = c => estoqueCor(c) <= 0;
 const qtdDaCor = (id, cor) => Object.entries(carrinho).reduce((s,[k,q]) => { const l = lerChave(k); return s + (l.id === id && l.cor === cor ? q : 0); }, 0);
-const podeMais = (p, cor) => p.encomenda ? qtdNoCarrinho(p.id) < 20 : qtdNoCarrinho(p.id) < p.estoque && (!cor || qtdDaCor(p.id, cor) < estoqueCor(corDe(p, cor)));
+const podeMais = (p, cor) => { const n = qtdNoCarrinho(p.id) + usoCombo(p.id), nc = cor ? qtdDaCor(p.id, cor) + usoCombo(p.id, cor) : 0;
+  return p.encomenda ? n < 20 : n < p.estoque && (!cor || nc < estoqueCor(corDe(p, cor))); };
 const fotoDe = (p, corId) => corDe(p, corId)?.foto || p.foto || "";
 /* galeria: foto principal (ou da cor) + fotos extras (frente, traseira…). A cor pode ter as próprias extras. */
 const galeriaDe = (p, corId) => { const c = corDe(p, corId), extras = (c && Array.isArray(c.fotos) && c.fotos.length) ? c.fotos : (Array.isArray(p.fotos) ? p.fotos : []);
@@ -830,7 +858,7 @@ const qtdNoCarrinho = id => Object.entries(carrinho).reduce((s,[k,q]) => s + (le
 /* preço de lançamento: 1 unidade por cliente (CPF) no preço promocional; as outras pelo preço "de" (conferido no servidor) */
 const lancLimitado = p => CONFIG.lancLimite !== false && !!p.novo && +p.de > +p.preco;
 const AVISO_LANC = p => `🚀 Preço de lançamento: 1 por cliente. A partir da 2ª unidade, ${brl(+p.de)}.`;
-const temCombo = p => !lancLimitado(p) && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
+const temCombo = p => !lancLimitado(p) && !ehMini(p) && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
 const precoBase = (p, qtd) => temCombo(p) && qtd >= +p.promoQtd ? +p.promoPreco : p.preco;
 
 /* "Esconder preços" (aba Loja do painel): a loja vira só vitrine — sem preços, carrinho ou compras */
@@ -865,7 +893,7 @@ function card(p){
       </div>`}
       ${semPrecos() ? `<button class="btn em-breve" type="button" disabled>Em breve ✨</button>` : esg
         ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>`
-        : `<button class="btn" data-add="${p.id}">Adicionar 🛒</button>`}
+        : ehMini(p) ? `<button class="btn" data-addmini="${p.id}">+ Escolher para o combo 🎁</button>` : `<button class="btn" data-add="${p.id}">Adicionar 🛒</button>`}
     </div>
   </div>`;
 }
@@ -895,6 +923,8 @@ $("#grade").onclick = e => {
     fotoBox.querySelector(".fav").insertAdjacentHTML("beforebegin", pontosGal(n));
     mostrarFotoGal(cardEl, p, 0);
     return; }
+  const am = e.target.closest("[data-addmini]");
+  if(am){ const p = PRODUTOS.find(x => x.id === +am.dataset.addmini); addMini(p, corInicial(p)); return; }
   const f = e.target.closest("[data-fav]"), a = e.target.closest("[data-add]");
   if(f){ const id=+f.dataset.fav; favs = favs.includes(id) ? favs.filter(x=>x!==id) : [...favs,id]; salvar("popzin_favs",favs); render(); }
   if(a){ const id=+a.dataset.add, p=PRODUTOS.find(x=>x.id===id);
@@ -986,7 +1016,7 @@ function desenharProduto(){
         ${!esg && aceitaChav(p) && !semPrecos() ? `<label class="chav"><input type="checkbox" id="ppChav"> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>` : ""}
         ${semPrecos() ? `<button class="btn em-breve" type="button" disabled>Em breve ✨</button>` : esg ? `<a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Me avisa quando o ${p.nome} voltar ao estoque? 🐾`)}">🔔 Avise-me quando voltar</a>` : `
           <div class="pp-qtd"><span>Quantidade</span><button type="button" data-ppqtd="-1" aria-label="Menos">−</button><b id="ppQtdN">${ppQtd}</b><button type="button" data-ppqtd="1" aria-label="Mais">+</button></div>
-          <div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}
+          ${ehMini(p) ? `<div class="pp-acoes"><button type="button" class="btn" id="ppAddMini">+ Escolher para o ${escH(comboCfgC().nome)} 🎁</button></div>` : `<div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}`}
         <div class="pp-compart">
           <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olha esse ${p.nome} da PopZin 😍 ${link}`)}">💬 Enviar no WhatsApp</a>
           <button type="button" class="btn sec" id="ppCopiar">🔗 Copiar link</button>
@@ -1007,6 +1037,7 @@ $("#pagProd").addEventListener("click", async e => {
   if(g || f){ const n = galeriaDe(p, ppCor).length + (videoDe(p) ? 1 : 0); ppGi = f ? +f.dataset.ppfoto : (ppGi + +g.dataset.ppgal + n) % n; desenharProduto(); return; }
   if(c){ ppCor = c.dataset.ppcor; corSel[p.id] = ppCor; ppGi = 0; desenharProduto(); return; }
   if(q){ ppQtd = Math.max(1, Math.min(20, ppQtd + +q.dataset.ppqtd)); $("#ppQtdN").textContent = ppQtd; return; }
+  if(e.target.id === "ppAddMini"){ addMini(p, ppCor); return; }
   if(e.target.id === "ppAdd" || e.target.id === "ppComprar"){
     const n = addAoCarrinho(p, ppCor, !!$("#ppChav")?.checked, ppQtd); if(!n) return;
     if(e.target.id === "ppComprar"){ fecharProduto(); abrir(true); setTimeout(() => $("#pagarPix")?.click(), 250); }
@@ -1020,7 +1051,55 @@ document.addEventListener("keydown", e => { if(e.key === "Escape" && ppAtual && 
 $("#btnFavs").onclick = () => { estado.soFavs=!estado.soFavs; render(); $("#grade").scrollIntoView({behavior:"smooth",block:"start"}); };
 
 /* carrinho */
+/* ------------------------------------------------ Combo Mini Pop
+   Configurado na aba Loja (tipo dos minis, quantos pagos e quantos de brinde). O cliente escolhe os minis
+   (pode repetir); paga os N mais caros e o mais barato sai de brinde — o servidor confere tudo. */
+const comboCfgC = () => { const c = CONFIG.comboMini || {};
+  return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: String(c.nome || "Combo Mini Pop").slice(0, 40) }; };
+const comboAtivo = () => comboCfgC().ativo && !semPrecos();
+const ehMini = p => comboAtivo() && String(p.tipo || "") === comboCfgC().tipo;
+const tamCombo = () => comboCfgC().pagos + comboCfgC().gratis;
+function usoCombo(id, cor){ let n = 0;
+  [...combos.flatMap(cb => cb.itens), ...montagem].forEach(x => { if(+x.id === +id && (cor === undefined || x.cor === cor)) n++; }); return n; }
+const nomeMini = x => { const p = PRODUTOS.find(y => y.id === +x.id); if(!p) return "?"; const c = x.cor ? corDe(p, x.cor) : null; return p.nome + (c ? ` (${c.nome})` : ""); };
+function precoCombo(itens){ const cc = comboCfgC();
+  return itens.map(x => +(PRODUTOS.find(y => y.id === +x.id)?.preco) || 0).sort((a,b) => b - a).slice(0, cc.pagos).reduce((s,v) => s + v, 0); }
+function nomeCombo(itens){ const cc = comboCfgC();
+  return `🎁 ${cc.nome}: ${itens.slice(0, cc.pagos).map(nomeMini).join(", ")} + ${itens.slice(cc.pagos).map(nomeMini).join(", ")} (brinde)`; }
+function itensCombo(){
+  combos = combos.filter(cb => Array.isArray(cb.itens) && cb.itens.length === tamCombo() && cb.itens.every(x => PRODUTOS.some(p => p.id === +x.id && p.ativo !== false)));
+  return comboAtivo() ? combos.map(cb => { const un = precoCombo(cb.itens), p1 = PRODUTOS.find(p => p.id === +cb.itens[0].id);
+    return { k: "cb:" + cb.uid, comboMini: cb, p: { id: 0, nome: nomeCombo(cb.itens), emoji: "🎁", semChaveiro: true, encomenda: cb.itens.some(x => PRODUTOS.find(p => p.id === +x.id)?.encomenda) },
+             q: 1, c: false, cor: "", corNome: "", foto: p1 ? fotoDe(p1, cb.itens[0].cor) : "", base: un, combo: false, falta: 0, un, qLanc: 1, qCheio: 0, unCheio: un, valor: un }; }) : [];
+}
+function addMini(p, cor){
+  if(!ehMini(p)) return;
+  if(montagem.length >= tamCombo()){ toast("Combo completo! Adicione ao carrinho 🎁"); desenharMontagem(); return; }
+  if(!podeMais(p, cor)){ toast(cor ? `Acabou o estoque da cor ${corDe(p,cor)?.nome}` : "Estoque máximo atingido"); return; }
+  montagem.push({ id: p.id, cor: cor || "" });
+  const cc = comboCfgC(), n = montagem.length;
+  toast(n === tamCombo() ? "🎉 Combo completo! Clique em Adicionar ao carrinho" : n === cc.pagos ? `Agora escolha o seu brinde 🎁` : `${n} de ${tamCombo()} escolhidos`);
+  desenharMontagem();
+}
+function desenharMontagem(){
+  const el = $("#montaCombo"); if(!el) return;
+  const cc = comboCfgC(), naAba = estado.tipo === cc.tipo && !estado.soFavs, ver = comboAtivo() && (montagem.length > 0 || naAba);
+  el.hidden = !ver; document.body.classList.toggle("montando", ver);
+  $("#comboInfo").hidden = !(comboAtivo() && naAba);
+  if(!ver) return;
+  const total = tamCombo(), cheio = montagem.length === total;
+  const slots = Array.from({length: total}, (_, i) => { const x = montagem[i], p = x && PRODUTOS.find(y => y.id === +x.id), f = p ? fotoDe(p, x.cor) : "", br = i >= cc.pagos;
+    return `<button type="button" class="mc-slot${x ? " cheio" : ""}${br ? " brinde" : ""}" ${x ? `data-tirarmini="${i}" title="Tirar ${escH(nomeMini(x))}"` : "disabled"}>
+      ${x ? (f ? `<img src="${escH(mini(f,"t"))}" alt="">` : escH(p?.emoji || "🐾")) : (br ? "🎁" : i + 1)}${br ? `<small>brinde</small>` : ""}${x ? `<i>✕</i>` : ""}</button>`; }).join("");
+  el.innerHTML = `<div class="mc-topo"><b>🎁 ${escH(cc.nome)}</b><span>${montagem.length < cc.pagos ? `Escolha ${cc.pagos - montagem.length} mini${cc.pagos - montagem.length > 1 ? "s" : ""}` : cheio ? "Pronto!" : "Escolha o brinde 🎁"}</span></div>
+    <div class="mc-slots">${slots}</div>
+    <div class="mc-acoes">${montagem.length ? `<button type="button" class="btn sec" id="mcLimpar">Limpar</button>` : ""}
+      <button type="button" class="btn" id="mcAdd" ${cheio ? "" : "disabled"}>${cheio ? `Adicionar combo · <span class="v-preco">${brl(precoCombo(montagem))}</span>` : `${montagem.length}/${total} escolhidos`}</button></div>`;
+}
 function itensCarrinho(){
+  return [...itensNormais(), ...itensCombo()];
+}
+function itensNormais(){
   const cota = {};
   return Object.entries(carrinho).map(([k,q]) => { const {id,c,cor} = lerChave(k); const p = PRODUTOS.find(x=>x.id===id);
     if(!p) return {k,p,q,c,un:0,valor:0};
@@ -1046,7 +1125,7 @@ function atualizaCarrinho(){
     <div class="item">
       <div class="mini" style="background:${p.cor||'#f5eee9'}">${foto?`<img src="${mini(foto,"t")}" style="width:100%;height:100%;object-fit:cover;border-radius:12px">`:(p.emoji||'🐾')}</div>
       <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}<span class="v-preco">${precoLinha({un,qCheio,qLanc,unCheio})}</span>${lancLimitado(p)&&!qCheio?`<div class="dica-combo">🚀 Preço de lançamento: 1 por cliente</div>`:""}${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
-      <div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>
+      ${k.startsWith("cb:") ? `<div class="qtd"><button data-tirarcombo="${k.slice(3)}" title="Tirar o combo" aria-label="Tirar o combo">✕</button></div>` : `<div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>`}
     </div>`).join("");
   const sub = itens.reduce((s,i)=>s+i.valor,0);
   const ret = ehRetirada();
@@ -1120,6 +1199,8 @@ $("#grade").onchange = e => {
   }
 };
 $("#gItens").onclick = e => {
+  const tc = e.target.closest("[data-tirarcombo]");
+  if(tc){ combos = combos.filter(cb => cb.uid !== tc.dataset.tirarcombo); salvar("popzin_combos", combos); atualizaCarrinho(); return; }
   const m=e.target.closest("[data-mais]"), n=e.target.closest("[data-menos]");
   if(!m && !n) return;
   if(m){ const k=m.dataset.mais, {id,cor}=lerChave(k), p=PRODUTOS.find(x=>x.id===id); if(podeMais(p, cor)) carrinho[k]++; else toast("Estoque máximo atingido"); }
@@ -1130,6 +1211,18 @@ const abrir = v => { $("#gaveta").classList.toggle("aberto",v); $("#veu").classL
 $("#btnCarrinho").onclick = () => abrir(true);
 $("#fechar").onclick = $("#veu").onclick = () => abrir(false);
 
+/* barra do combo: tirar um mini, limpar e adicionar ao carrinho */
+document.body.insertAdjacentHTML("beforeend", `<div class="monta-combo" id="montaCombo" hidden></div>`);
+$("#montaCombo").onclick = e => {
+  const t = e.target.closest("[data-tirarmini]");
+  if(t){ montagem.splice(+t.dataset.tirarmini, 1); desenharMontagem(); return; }
+  if(e.target.closest("#mcLimpar")){ montagem = []; desenharMontagem(); return; }
+  if(e.target.closest("#mcAdd") && montagem.length === tamCombo()){
+    combos.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), itens: montagem });
+    montagem = []; salvar("popzin_combos", combos); atualizaCarrinho(); desenharMontagem();
+    toast("🎁 Combo no carrinho! Quer montar outro?"); abrir(true);
+  }
+};
 let tt; function toast(t){ const el=$("#toast"); el.textContent=t; el.classList.add("on"); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove("on"),1800); }
 
 mostrarCarregando();
@@ -1218,7 +1311,7 @@ function telaDados(erro){
   };
 }
 let ckCliente = null, ckEntrega = "";
-const itensPedido = () => itensCarrinho().map(i => ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
+const itensPedido = () => itensCarrinho().map(i => i.comboMini ? {combo:"mini", itens: i.comboMini.itens.map(x => ({id:+x.id, ...(x.cor ? {cor:x.cor} : {})}))} : ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
 function totaisCheckout(uf){
   const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0), ret = ckEntrega === "retirada";
   const reg = ret ? "retirada" : uf ? regiaoPorUF(uf) : regiao, gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);

@@ -295,6 +295,17 @@
           <label>Onde e como retirar<input id="cRetLocal" maxlength="200" placeholder="Ex.: Itapoá/SC, bairro Centro — combinamos o horário pelo WhatsApp"></label>
           <label>Nome do botão de destaque (campanha)<input id="cLancNome" maxlength="30" placeholder="🚀 Lançamentos — ex.: 🎄 Natal, 🖤 Black Friday, 💐 Dia das Mães"></label>
           <label>Selo nos produtos da campanha<input id="cLancSelo" maxlength="24" placeholder="🚀 LANÇAMENTO — ex.: 🎄 NATAL, 🖤 BLACK FRIDAY"></label>
+          <div style="display:grid;gap:8px;background:#f3edff;border:1px solid #d9c9ff;border-radius:14px;padding:14px">
+            <b>🎁 Combo Mini Pop</b>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="cCbAtivo" style="width:auto"> Ativar o combo (os produtos do tipo escolhido só são vendidos dentro do combo)</label>
+            <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">
+              <label>Tipo dos minis<select id="cCbTipo"></select></label>
+              <label>Minis pagos<input id="cCbPagos" type="number" min="1" max="10" step="1"></label>
+              <label>De brinde<input id="cCbGratis" type="number" min="1" max="5" step="1"></label>
+            </div>
+            <label>Nome do combo<input id="cCbNome" maxlength="40" placeholder="Combo Mini Pop"></label>
+            <div class="ajuda">O cliente entra na aba do tipo, escolhe os minis (pode repetir) e adiciona o combo ao carrinho; pode montar quantos combos quiser. Ele paga os minis mais caros e o mais barato sai de brinde — com todos no mesmo preço, paga 4 e leva 5. Para a aba se chamar "Mini Pop", renomeie o tipo em 🏷️ Tipos e coleções.</div>
+          </div>
           <label style="display:flex;align-items:flex-start;gap:8px;font-weight:700"><input type="checkbox" id="cLancLimite" style="width:auto;margin-top:3px"> <span>🚀 Preço de lançamento: só 1 unidade de cada por cliente (CPF)<br><small style="font-weight:600;color:var(--suave)">Vale para produtos marcados como 🚀 Lançamento que têm preço "de". A 2ª unidade em diante (no mesmo pedido ou em outra compra do mesmo CPF) sai pelo preço "de".</small></span></label>
           <label>Nome que aparece no comprovante do Pix<input id="cNomePix" maxlength="80" placeholder="ex.: Vinícios S. (como aparece no app do banco)"></label>
           <label>Parcelas no cartão (máximo)<select id="cParc"><option value="1">Só à vista</option><option value="2">Até 2x</option><option value="3">Até 3x</option><option value="4">Até 4x</option><option value="5">Até 5x</option><option value="6">Até 6x</option><option value="8">Até 8x</option><option value="10">Até 10x</option><option value="12">Até 12x</option></select></label>
@@ -1617,7 +1628,11 @@ function preencherLoja(){
   $("#cLoja").value = loja.loja||""; $("#cWhats").value = loja.whatsapp||""; $("#cFreteGratis").value = loja.freteGratisAcima ?? 120;
   $("#cPix").value = Math.round((loja.descontoPix||0)*1000)/10; $("#cVip").value = loja.linkGrupoVip||""; $("#cInsta").value = loja.instagram||"";
   $("#cChav").value = loja.precoChaveiro ?? 1; $("#cPrazo").value = loja.prazoEncomenda || ""; montarBanners(loja.banners); { const m = ["mostrar","borrar","esconder"].includes(loja.modoPrecos) ? loja.modoPrecos : (loja.precosOcultos ? "esconder" : "mostrar");
-    $({mostrar:"#cPrecosMostrar", borrar:"#cPrecosBorrar", esconder:"#cPrecosEsconder"}[m]).checked = true; } montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cLancLimite").checked = loja.lancLimite !== false; $("#cParc").value = String(loja.maxParcelas || 6); $("#cFaixaTitulo").value = loja.faixaTitulo||""; $("#cFaixaSub").value = loja.faixaSub||""; $("#cFaixaOcultar").checked = !!loja.faixaOcultar;
+    $({mostrar:"#cPrecosMostrar", borrar:"#cPrecosBorrar", esconder:"#cPrecosEsconder"}[m]).checked = true; } montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cLancLimite").checked = loja.lancLimite !== false;
+  { const cb = loja.comboMini || {}, ts = tiposLoja();
+    const sug = cb.tipo || (ts.find(t => /mini/i.test(t.nome + " " + t.id)) || {}).id || "";
+    $("#cCbTipo").innerHTML = `<option value="">— escolha —</option>` + ts.map(t => `<option value="${esc(t.id)}">${esc(`${t.emoji||""} ${t.nome}`.trim())}</option>`).join("");
+    $("#cCbTipo").value = sug; $("#cCbAtivo").checked = !!cb.ativo; $("#cCbPagos").value = cb.pagos || 4; $("#cCbGratis").value = cb.gratis || 1; $("#cCbNome").value = cb.nome || "Combo Mini Pop"; } $("#cParc").value = String(loja.maxParcelas || 6); $("#cFaixaTitulo").value = loja.faixaTitulo||""; $("#cFaixaSub").value = loja.faixaSub||""; $("#cFaixaOcultar").checked = !!loja.faixaOcultar;
   $("#fretes").innerHTML = ""; Object.entries(loja.fretes||{}).forEach(([n,v]) => linhaFrete(n,v));
   renderTipos();
 }
@@ -1714,7 +1729,8 @@ $("#btnSalvarLoja").onclick = async () => {
   if(!Object.keys(fretes).length){ b.disabled=false; return toast("Cadastre pelo menos uma região de frete.", true); }
   loja = { ...loja, tipos: tiposDoFormulario(), loja:$("#cLoja").value.trim()||"PopZin", whatsapp:$("#cWhats").value.replace(/\D/g,""), freteGratisAcima:+$("#cFreteGratis").value||0,
            descontoPix:(+$("#cPix").value||0)/100, fretes, linkGrupoVip:$("#cVip").value.trim()||"#", instagram:$("#cInsta").value.trim()||"#",
-           faixaTitulo:$("#cFaixaTitulo").value.trim(), faixaSub:$("#cFaixaSub").value.trim(), faixaOcultar:$("#cFaixaOcultar").checked, precoChaveiro:+$("#cChav").value||0, prazoEncomenda:$("#cPrazo").value.trim(), nomePix:$("#cNomePix").value.trim(), lancNome:$("#cLancNome").value.trim(), lancSelo:$("#cLancSelo").value.trim(), lancLimite:$("#cLancLimite").checked, banners: lerBanners(), depoimentos: lerDepos(), precosOcultos: $("#cPrecosEsconder").checked, modoPrecos: document.querySelector('input[name="cPrecos"]:checked')?.value || "mostrar", sobre: $("#cSobre").value.trim(), retiradaAtiva: $("#cRetAtiva").checked, retiradaLocal: $("#cRetLocal").value.trim(), maxParcelas:+$("#cParc").value||6 };
+           faixaTitulo:$("#cFaixaTitulo").value.trim(), faixaSub:$("#cFaixaSub").value.trim(), faixaOcultar:$("#cFaixaOcultar").checked, precoChaveiro:+$("#cChav").value||0, prazoEncomenda:$("#cPrazo").value.trim(), nomePix:$("#cNomePix").value.trim(), lancNome:$("#cLancNome").value.trim(), lancSelo:$("#cLancSelo").value.trim(), lancLimite:$("#cLancLimite").checked,
+      comboMini: { ativo: $("#cCbAtivo").checked && !!$("#cCbTipo").value, tipo: $("#cCbTipo").value, pagos: Math.min(10, Math.max(1, +$("#cCbPagos").value || 4)), gratis: Math.min(5, Math.max(1, +$("#cCbGratis").value || 1)), nome: $("#cCbNome").value.trim() || "Combo Mini Pop" }, banners: lerBanners(), depoimentos: lerDepos(), precosOcultos: $("#cPrecosEsconder").checked, modoPrecos: document.querySelector('input[name="cPrecos"]:checked')?.value || "mostrar", sobre: $("#cSobre").value.trim(), retiradaAtiva: $("#cRetAtiva").checked, retiradaLocal: $("#cRetLocal").value.trim(), maxParcelas:+$("#cParc").value||6 };
   try{ await BD.salvarLoja(loja); toast(modoFB ? "Configurações salvas — já valem no site ✅" : "Configurações salvas ✅"); }
   catch(err){ toast(err.message, true); }
   b.disabled = false;
