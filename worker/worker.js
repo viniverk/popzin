@@ -273,6 +273,8 @@ function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado =
   }
   // combos: confere cada mini (tipo do combo, ativo, cor e estoque somando tudo do pedido) e cobra os N mais caros
   for (const cb of combosPedidos) {
+    const idsPagos = cb.itens.slice(0, cc.pagos).map(c => +c.id);
+    if (new Set(idsPagos).size !== idsPagos.length) throw erroPublico(`No ${cc.nome} os ${cc.pagos} minis pagos têm que ser diferentes (só o brinde pode repetir). Atualize a página.`);
     const comps = cb.itens.map((c, k) => {
       const p = produtos.find(x => +x.id === +c.id);
       if (!p || p.ativo === false) throw erroPublico("Um mini do combo não está mais disponível. Atualize a página.");

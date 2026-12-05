@@ -201,6 +201,8 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-18T00:00:00-03:00
   .mc-slot small{position:absolute;bottom:2px;left:0;right:0;font-size:.55rem;text-transform:uppercase;color:#b07d00;background:rgba(255,248,225,.9)}
   .mc-slot i{position:absolute;top:2px;right:3px;font-style:normal;font-size:.65rem;background:rgba(0,0,0,.55);color:#fff;border-radius:50%;width:16px;height:16px;display:grid;place-items:center}
   .mc-acoes{display:flex;gap:8px}
+  .mc-regra{font-size:.74rem;color:var(--suave);text-align:center;margin-top:-4px}
+  [data-addmini][disabled]{opacity:.75;cursor:default}
   .mc-acoes .btn{flex:1 1 auto;width:auto;white-space:nowrap;padding-left:14px;padding-right:14px}
   .mc-acoes #mcLimpar{flex:0 0 auto}
   .mc-acoes .btn[disabled]{opacity:.55;cursor:default}
@@ -963,7 +965,7 @@ function descHTML(t){
 let ppAtual = null, ppCor = "", ppQtd = 1, ppGi = 0, tituloLoja = document.title, ppEmpurrou = false;
 function abrirProduto(id, semHistorico){
   const p = PRODUTOS.find(x => x.id === id); if(!p) return;
-  ppAtual = p; ppCor = corInicial(p); ppQtd = 1; ppGi = 0;
+  ppAtual = p; ppCor = corInicial(p); ppQtd = 1; ppGi = 0; setTimeout(marcarBotoesMini, 0);
   desenharProduto();
   $("#pagProd").classList.add("on"); $("#pagProd").setAttribute("aria-hidden","false"); document.body.classList.add("pp-aberta");
   window.scrollTo({top: 0});
@@ -1076,12 +1078,21 @@ function addMini(p, cor){
   if(!ehMini(p)) return;
   if(montagem.length >= tamCombo()){ toast("Combo completo! Adicione ao carrinho 🎁"); desenharMontagem(); return; }
   if(!podeMais(p, cor)){ toast(cor ? `Acabou o estoque da cor ${corDe(p,cor)?.nome}` : "Estoque máximo atingido"); return; }
+  // os pagos têm que ser diferentes (1 de cada); só o brinde pode repetir um deles
+  if(montagem.length < comboCfgC().pagos && montagem.some(x => +x.id === +p.id)){ toast(`${p.nome} já está no combo — escolha outro. Só o brinde pode repetir 🎁`); return; }
   montagem.push({ id: p.id, cor: cor || "" });
   const cc = comboCfgC(), n = montagem.length;
   toast(n === tamCombo() ? "🎉 Combo completo! Clique em Adicionar ao carrinho" : n === cc.pagos ? `Agora escolha o seu brinde 🎁` : `${n} de ${tamCombo()} escolhidos`);
   desenharMontagem();
 }
+function marcarBotoesMini(){
+  const pagos = comboCfgC().pagos, escolhendoPagos = montagem.length < pagos;
+  document.querySelectorAll("[data-addmini]").forEach(b => { const ja = escolhendoPagos && montagem.some(x => +x.id === +b.dataset.addmini);
+    b.disabled = ja; b.classList.toggle("sec", ja); b.innerHTML = ja ? "✓ Já está no combo" : montagem.length >= pagos && montagem.length < tamCombo() ? "🎁 Escolher como brinde" : "+ Escolher para o combo 🎁"; });
+  const pp = $("#ppAddMini"); if(pp && ppAtual){ const ja = escolhendoPagos && montagem.some(x => +x.id === +ppAtual.id); pp.disabled = ja; pp.textContent = ja ? "✓ Já está no combo" : montagem.length >= pagos && montagem.length < tamCombo() ? "🎁 Escolher como brinde" : `+ Escolher para o ${comboCfgC().nome} 🎁`; }
+}
 function desenharMontagem(){
+  marcarBotoesMini();
   const el = $("#montaCombo"); if(!el) return;
   const cc = comboCfgC(), naAba = estado.tipo === cc.tipo && !estado.soFavs, ver = comboAtivo() && (montagem.length > 0 || naAba);
   el.hidden = !ver; document.body.classList.toggle("montando", ver);
@@ -1093,6 +1104,7 @@ function desenharMontagem(){
       ${x ? (f ? `<img src="${escH(mini(f,"t"))}" alt="">` : escH(p?.emoji || "🐾")) : (br ? "🎁" : i + 1)}${br ? `<small>brinde</small>` : ""}${x ? `<i>✕</i>` : ""}</button>`; }).join("");
   el.innerHTML = `<div class="mc-topo"><b>🎁 ${escH(cc.nome)}</b><span>${montagem.length < cc.pagos ? `Escolha ${cc.pagos - montagem.length} mini${cc.pagos - montagem.length > 1 ? "s" : ""}` : cheio ? "Pronto!" : "Escolha o brinde 🎁"}</span></div>
     <div class="mc-slots">${slots}</div>
+    <div class="mc-regra">${cc.pagos} minis diferentes + 1 de brinde (o brinde pode repetir)</div>
     <div class="mc-acoes">${montagem.length ? `<button type="button" class="btn sec" id="mcLimpar">Limpar</button>` : ""}
       <button type="button" class="btn" id="mcAdd" ${cheio ? "" : "disabled"}>${cheio ? `Adicionar combo · <span class="v-preco">${brl(precoCombo(montagem))}</span>` : `${montagem.length}/${total} escolhidos`}</button></div>`;
 }
