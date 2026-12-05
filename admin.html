@@ -86,6 +86,17 @@
   .t-medias{width:100%;border-collapse:collapse;font-size:.85rem}
   .t-medias td,.t-medias th{padding:6px;border-bottom:1px solid var(--borda);text-align:left}
   @media (max-width:820px){.t-quadro{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+  .sec-loja{border:1px solid var(--borda);border-radius:16px;padding:16px;margin-bottom:14px;display:grid;gap:12px}
+  .sec-loja h4{margin:0;font-size:1.02rem}
+  .sec-loja .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sec-loja .grid2 .full{grid-column:1/-1}
+  .sec-loja label.chk{display:flex!important;align-items:flex-start;gap:8px;font-weight:700;color:var(--texto)}
+  .sec-loja label.chk input{width:18px!important;height:18px;margin-top:2px;flex:0 0 auto}
+  .caixa-combo{display:grid;gap:10px;background:#f3edff;border:1px solid #d9c9ff;border-radius:14px;padding:14px}
+  .combo-campos{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:10px}
+  .salvar-loja{position:sticky;bottom:10px;z-index:5;display:flex;justify-content:flex-end;padding-top:6px}
+  .salvar-loja .btn{box-shadow:0 8px 24px rgba(123,47,247,.35)}
+  @media(max-width:640px){.sec-loja .grid2{grid-template-columns:1fr}.combo-campos{grid-template-columns:1fr 1fr}}
   .depo-campos{display:grid;grid-template-columns:90px 1fr;gap:10px}
   .depo-campos textarea{min-height:70px}
   .d-prev{border-radius:10px;background:#f1edfb center/cover no-repeat;min-height:90px;display:grid;place-items:center;font-size:1.6rem}
@@ -282,53 +293,75 @@
     <section id="abaLoja" class="oculto">
       <div class="cartao">
         <h3>Configurações da loja</h3>
-        <div class="grid2">
-          <label>Nome da loja<input id="cLoja"></label>
-          <label>WhatsApp (DDI+DDD+número)<input id="cWhats" placeholder="5547999999999"></label>
-          <label>Frete grátis acima de (R$)<input id="cFreteGratis" type="number" step="0.01"></label>
-          <label>Desconto no Pix (%)<input id="cPix" type="number" step="0.5"></label>
-          <label>Link do grupo VIP<input id="cVip"></label>
-          <label>Link do Instagram<input id="cInsta"></label>
-          <label>Preço do chaveiro (R$) — 0 desliga<input id="cChav" type="number" step="0.01" min="0"></label>
-          <label>Prazo das encomendas personalizadas<input id="cPrazo" placeholder="ex.: 7 a 10 dias úteis"></label>
-          <label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="cRetAtiva" style="width:20px;height:20px"> 🏪 Permitir retirar pessoalmente (frete grátis)</label>
-          <label>Onde e como retirar<input id="cRetLocal" maxlength="200" placeholder="Ex.: Itapoá/SC, bairro Centro — combinamos o horário pelo WhatsApp"></label>
-          <label>Nome do botão de destaque (campanha)<input id="cLancNome" maxlength="30" placeholder="🚀 Lançamentos — ex.: 🎄 Natal, 🖤 Black Friday, 💐 Dia das Mães"></label>
-          <label>Selo nos produtos da campanha<input id="cLancSelo" maxlength="24" placeholder="🚀 LANÇAMENTO — ex.: 🎄 NATAL, 🖤 BLACK FRIDAY"></label>
-          <div style="display:grid;gap:8px;background:#f3edff;border:1px solid #d9c9ff;border-radius:14px;padding:14px">
-            <b>🎁 Combo Mini Pop</b>
-            <label style="display:flex;align-items:center;gap:8px;font-weight:700"><input type="checkbox" id="cCbAtivo" style="width:auto"> Ativar o combo (os produtos do tipo escolhido só são vendidos dentro do combo)</label>
-            <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px">
-              <label>Tipo dos minis<select id="cCbTipo"></select></label>
-              <label>Minis pagos<input id="cCbPagos" type="number" min="1" max="10" step="1"></label>
-              <label>De brinde<input id="cCbGratis" type="number" min="1" max="5" step="1"></label>
-            </div>
-            <label>Nome do combo<input id="cCbNome" maxlength="40" placeholder="Combo Mini Pop"></label>
-            <div class="ajuda">O cliente entra na aba do tipo, escolhe os minis (pode repetir) e adiciona o combo ao carrinho; pode montar quantos combos quiser. Ele paga os minis mais caros e o mais barato sai de brinde — com todos no mesmo preço, paga 4 e leva 5. Para a aba se chamar "Mini Pop", renomeie o tipo em 🏷️ Tipos e coleções.</div>
+        <div class="sec-loja">
+          <h4>🏪 Dados da loja</h4>
+          <div class="grid2">
+            <label>Nome da loja<input id="cLoja"></label>
+            <label>WhatsApp (DDI+DDD+número)<input id="cWhats" placeholder="5547999999999"></label>
+            <label>Link do Instagram<input id="cInsta"></label>
+            <label>Link do grupo VIP<input id="cVip"></label>
           </div>
-          <label style="display:flex;align-items:flex-start;gap:8px;font-weight:700"><input type="checkbox" id="cLancLimite" style="width:auto;margin-top:3px"> <span>🚀 Preço de lançamento: só 1 unidade de cada por cliente (CPF)<br><small style="font-weight:600;color:var(--suave)">Vale para produtos marcados como 🚀 Lançamento que têm preço "de". A 2ª unidade em diante (no mesmo pedido ou em outra compra do mesmo CPF) sai pelo preço "de".</small></span></label>
-          <label>Nome que aparece no comprovante do Pix<input id="cNomePix" maxlength="80" placeholder="ex.: Vinícios S. (como aparece no app do banco)"></label>
-          <label>Parcelas no cartão (máximo)<select id="cParc"><option value="1">Só à vista</option><option value="2">Até 2x</option><option value="3">Até 3x</option><option value="4">Até 4x</option><option value="5">Até 5x</option><option value="6">Até 6x</option><option value="8">Até 8x</option><option value="10">Até 10x</option><option value="12">Até 12x</option></select></label>
         </div>
-        <div style="display:grid;gap:8px;background:#fff6db;border:1px solid #f3d27a;border-radius:14px;padding:14px">
-          <b>💲 Preços e vendas</b>
+        <div class="sec-loja">
+          <h4>💲 Preços e pagamento</h4>
+          <div style="display:grid;gap:8px;background:#fff6db;border:1px solid #f3d27a;border-radius:14px;padding:14px;margin-bottom:12px">
+          <b>Modo da loja</b>
           <label style="display:flex;align-items:center;gap:8px;color:var(--texto);font-weight:700"><input type="radio" name="cPrecos" id="cPrecosMostrar" value="mostrar" style="width:auto"> Mostrar preços — loja vendendo normalmente</label>
           <label style="display:flex;align-items:center;gap:8px;color:var(--texto);font-weight:700"><input type="radio" name="cPrecos" id="cPrecosBorrar" value="borrar" style="width:auto"> Borrar preços — clientes montam o carrinho, mas os valores ficam embaçados e ninguém finaliza</label>
           <label style="display:flex;align-items:center;gap:8px;color:var(--texto);font-weight:700"><input type="radio" name="cPrecos" id="cPrecosEsconder" value="esconder" style="width:auto"> Esconder preços — só vitrine, sem carrinho</label>
           <div class="ajuda"><b>Borrar:</b> os preços aparecem embaçados nos produtos e no carrinho; dá para adicionar, mudar quantidade e escolher entrega, mas no lugar de "Finalizar" aparece "✨ Os preços serão revelados no lançamento". O carrinho fica salvo no aparelho do cliente para ele finalizar depois.<br><b>Esconder:</b> "✨ Preço em breve" e "Em breve" no lugar dos botões, e o carrinho some.<br>Nos dois casos o servidor recusa qualquer pagamento. Clique em "Salvar configurações" para valer.</div>
         </div>
-        <div style="display:grid;gap:10px;background:var(--fundo);border-radius:14px;padding:14px">
+          <div class="grid2">
+            <label>Desconto no Pix (%)<input id="cPix" type="number" step="0.5"></label>
+            <label>Parcelas no cartão (máximo)<select id="cParc"><option value="1">Só à vista</option><option value="2">Até 2x</option><option value="3">Até 3x</option><option value="4">Até 4x</option><option value="5">Até 5x</option><option value="6">Até 6x</option><option value="8">Até 8x</option><option value="10">Até 10x</option><option value="12">Até 12x</option></select></label>
+            <label>Nome que aparece no comprovante do Pix<input id="cNomePix" maxlength="80" placeholder="ex.: Vinícios S. (como aparece no app do banco)"></label>
+            <label>Preço do chaveiro (R$) — 0 desliga<input id="cChav" type="number" step="0.01" min="0"></label>
+          </div>
+        </div>
+        <div class="sec-loja">
+          <h4>🚚 Entrega</h4>
+          <div class="grid2">
+            <label>Frete grátis acima de (R$)<input id="cFreteGratis" type="number" step="0.01"></label>
+            <label>Prazo das encomendas personalizadas<input id="cPrazo" placeholder="ex.: 7 a 10 dias úteis"></label>
+            <label class="full chk"><input type="checkbox" id="cRetAtiva" style="width:20px;height:20px"> 🏪 Permitir retirar pessoalmente (frete grátis)</label>
+            <div class="full"><label>Onde e como retirar<input id="cRetLocal" maxlength="200" placeholder="Ex.: Itapoá/SC, bairro Centro — combinamos o horário pelo WhatsApp"></label></div>
+          </div>
+          <div>
+          <label style="margin-bottom:6px">Fretes por região (R$)</label>
+          <div id="fretes" style="display:grid;gap:8px"></div>
+          <button class="btn sec" id="btnAddFrete" style="margin-top:8px">+ região</button>
+        </div>
+          <div style="display:grid;gap:10px;background:var(--fundo);border-radius:14px;padding:14px">
           <b>Faixa do topo do site</b>
           <label>Linha 1 (destaque)<input id="cFaixaTitulo" placeholder="Em branco = 🚚 Frete GRÁTIS para todo o Brasil acima de R$ ..."></label>
           <label>Linha 2 (menor)<input id="cFaixaSub" placeholder="Em branco = valores de frete por região + prazo de envio"></label>
           <label style="display:flex;align-items:center;gap:8px;color:var(--texto)"><input type="checkbox" id="cFaixaOcultar" style="width:auto"> Esconder a faixa</label>
           <div class="ajuda">Deixe as linhas em branco para o texto ser montado sozinho com os valores de frete abaixo.</div>
         </div>
-        <div>
-          <label style="margin-bottom:6px">Fretes por região (R$)</label>
-          <div id="fretes" style="display:grid;gap:8px"></div>
-          <button class="btn sec" id="btnAddFrete" style="margin-top:8px">+ região</button>
         </div>
+        <div class="sec-loja">
+          <h4>🚀 Campanha e lançamentos</h4>
+          <div class="grid2">
+            <label>Nome do botão de destaque (campanha)<input id="cLancNome" maxlength="30" placeholder="🚀 Lançamentos — ex.: 🎄 Natal, 🖤 Black Friday, 💐 Dia das Mães"></label>
+            <label>Selo nos produtos da campanha<input id="cLancSelo" maxlength="24" placeholder="🚀 LANÇAMENTO — ex.: 🎄 NATAL, 🖤 BLACK FRIDAY"></label>
+            <label class="full chk"><input type="checkbox" id="cLancLimite" style="width:auto;margin-top:3px"> <span>🚀 Preço de lançamento: só 1 unidade de cada por cliente (CPF)<br><small style="font-weight:600;color:var(--suave)">Vale para produtos marcados como 🚀 Lançamento que têm preço "de". A 2ª unidade em diante (no mesmo pedido ou em outra compra do mesmo CPF) sai pelo preço "de".</small></span></label>
+          </div>
+        </div>
+        <div class="sec-loja">
+          <h4>🎁 Combo Mini Pop</h4>
+          <div class="caixa-combo">
+            <label class="chk"><input type="checkbox" id="cCbAtivo"> Ativar o combo (os produtos do tipo escolhido só são vendidos dentro do combo)</label>
+            <div class="combo-campos">
+              <label>Tipo dos minis<select id="cCbTipo"></select></label>
+              <label>Minis pagos<input id="cCbPagos" type="number" min="1" max="10" step="1"></label>
+              <label>De brinde<input id="cCbGratis" type="number" min="1" max="5" step="1"></label>
+              <label>Nome do combo<input id="cCbNome" maxlength="40" placeholder="Combo Mini Pop"></label>
+            </div>
+            <div class="ajuda">O cliente entra na aba do tipo, escolhe os minis (pode repetir) e adiciona o combo ao carrinho; pode montar quantos combos quiser. Ele paga os minis mais caros e o mais barato sai de brinde — com todos no mesmo preço, paga 4 e leva 5. Para a aba se chamar "Mini Pop", renomeie o tipo em 🏷️ Tipos e coleções.</div>
+          </div>
+        </div>
+        <div class="sec-loja">
+          <h4>🎨 Vitrine</h4>
         <div>
           <label style="margin-bottom:4px">🎞️ Banners do carrossel (topo da loja)</label>
           <div class="ajuda" style="margin-bottom:8px">O banner principal da PopZin é sempre o primeiro. Os banners daqui vêm depois e passam sozinhos a cada 6 segundos. Use <b>só a imagem</b> (arte pronta, ex.: Canva: larga 1200×400 para computador e, se quiser, vertical 1080×1350 para celular) <b>ou</b> título + texto (+ imagem ao lado). Use ▲ ▼ para a ordem.</div>
@@ -350,7 +383,8 @@
           <label style="margin-bottom:6px">Tipos de produto e coleções</label>
           <button class="btn sec" type="button" onclick="abrirTC()">🏷️ Editar tipos e coleções</button>
         </div>
-        <button class="btn" id="btnSalvarLoja">Salvar configurações</button>
+        </div>
+        <div class="salvar-loja"><button class="btn" id="btnSalvarLoja">Salvar configurações</button></div>
       </div>
     </section>
   </main>
