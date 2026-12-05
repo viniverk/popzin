@@ -219,6 +219,8 @@
     <section id="abaProdutos">
       <div class="barra">
         <input id="filtro" type="search" placeholder="🔍 Buscar produto...">
+        <button class="btn sec" id="btnExportar" type="button" title="Planilha de conferência: produto, saldo, categoria, custo e valor no site">⬇️ Exportar planilha</button>
+        <button class="btn sec" id="btnCopiarPlan" type="button" title="Copia a tabela para colar direto no Google Sheets ou Excel">📋 Copiar</button>
         <button class="btn" id="btnNovo">+ Novo produto</button>
       </div>
       <div class="barra filtros-prod">
@@ -989,6 +991,22 @@ function montarFiltrosProd(){
   const cols = [...new Set(produtos.map(p => (p.colecao||"").trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, "pt-BR"));
   opcoes($("#fColecao"), "Todas as coleções", [...cols.map(c => [c, c]), ...(produtos.some(p => !(p.colecao||"").trim()) ? [["__sem", "(sem coleção)"]] : [])]);
 }
+/* planilha de conferência (mesmas colunas da planilha da equipe): exporta o que está na lista, com filtros e ordem.
+   Produto com cores sai uma linha por cor. */
+let ultimaLista = [];
+function linhasPlanilha(){
+  const lista = ultimaLista;
+  const linhas = [];
+  lista.forEach(p => {
+    const cat = nomeTipo(p) + (p.colecao ? ` / ${p.colecao}` : ""), custo = custoDe(p.id), saldo = v => p.encomenda ? "SOB ENCOMENDA" : v;
+    const cores = Array.isArray(p.cores) ? p.cores : [];
+    if(cores.length) cores.forEach(c => linhas.push([`${p.nome} — ${c.nome}`, saldo(+c.estoque || 0), cat, custo, +p.preco || 0, p.ativo === false ? "não" : "sim"]));
+    else linhas.push([p.nome, saldo(+p.estoque || 0), cat, custo, +p.preco || 0, p.ativo === false ? "não" : "sim"]);
+  });
+  return linhas;
+}
+const CAB_PLAN = ["PRODUTO", "SALDO ESTOQUE", "CATEGORIA", "CUSTO", "VALOR SITE", "NO SITE"];
+const numBR = v => v === null || v === undefined || v === "" ? "" : typeof v === "number" ? v.toFixed(2).replace(".", ",") : v;
 function renderTabela(){
   montarFiltrosProd();
   const f = $("#filtro").value.toLowerCase(), fT = $("#fTipo").value, fC = $("#fColecao").value, fE = $("#fEstoque").value;
@@ -1000,6 +1018,7 @@ function renderTabela(){
     lista = [...lista].sort((a,b) => { const x = v(a), y = v(b);
       const r = typeof x === "number" ? (x === y ? 0 : x < y ? -1 : 1) : String(x).localeCompare(String(y), "pt-BR", {numeric:true, sensitivity:"base"});
       return (r || String(a.nome).localeCompare(String(b.nome), "pt-BR")) * (r ? ordem.dir : 1); }); }
+  ultimaLista = lista;
   document.querySelectorAll("th.ord").forEach(th => { th.classList.toggle("asc", th.dataset.ord === ordem.col && ordem.dir === 1); th.classList.toggle("desc", th.dataset.ord === ordem.col && ordem.dir === -1);
     th.title = "Clique para ordenar (crescente / decrescente)"; });
   ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).classList.toggle("on", !!$(id).value));
@@ -1022,6 +1041,21 @@ function renderTabela(){
 
 }
 $("#filtro").oninput = renderTabela;
+$("#btnExportar").onclick = () => {
+  const ls = linhasPlanilha(); if(!ls.length) return toast("Nenhum produto na lista.");
+  const cel = v => { v = typeof v === "number" ? numBR(v) : String(v ?? ""); return /[;"\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; };
+  const fmt = r => [r[0], typeof r[1] === "number" ? String(r[1]) : r[1], r[2], r[3] === null ? "" : r[3], r[4], r[5]];
+  const csv = "\ufeff" + [CAB_PLAN, ...ls.map(fmt)].map(r => r.map(cel).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
+  a.download = `estoque-popzin-${new Date().toISOString().slice(0,10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(`Planilha com ${ls.length} linha(s) baixada ✅`);
+};
+$("#btnCopiarPlan").onclick = async () => {
+  const ls = linhasPlanilha(); if(!ls.length) return toast("Nenhum produto na lista.");
+  const tsv = [CAB_PLAN, ...ls.map(r => [r[0], r[1], r[2], r[3] === null ? "" : numBR(r[3]), numBR(r[4]), r[5]])].map(r => r.map(v => String(v).replace(/[\t\n]/g, " ")).join("\t")).join("\n");
+  try{ await navigator.clipboard.writeText(tsv); toast(`${ls.length} linha(s) copiadas — cole no Google Sheets (Ctrl+V) 📋`); }
+  catch(e){ toast("Não consegui copiar. Use o botão Exportar planilha.", true); }
+};
 ["#fTipo","#fColecao","#fEstoque"].forEach(id => $(id).onchange = renderTabela);
 try{ $("#chkCusto").checked = localStorage.getItem("popzin_adm_custo") === "1"; }catch(e){}
 document.body.classList.toggle("ver-custo", $("#chkCusto").checked);
