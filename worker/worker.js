@@ -36,10 +36,6 @@ export default {
       if (req.method === "GET" && m) return json(await statusPedido(m[1], url.searchParams.get("t") || "", env), 200, cors);
       if (req.method === "POST" && url.pathname === "/cotacao") { await limitar(env.LIMITE_PIX, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await cotacao(req, env), 200, cors); }
-      if (req.method === "POST" && url.pathname === "/frete") { await limitar(env.LIMITE_PIX, req, "Muitas consultas de frete. Aguarde um minuto e tente de novo.");
-        return json(await fretePublico(req, env), 200, cors); }
-      if (req.method === "POST" && url.pathname === "/etiqueta") return json(await gerarEtiqueta(req, env), 200, cors);
-      if (req.method === "POST" && url.pathname === "/etiqueta/rastreio") return json(await atualizarRastreio(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/espera") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await entrarEspera(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/buscar") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
@@ -349,161 +345,6 @@ function infoAdicional(calc, cliente) {
   };
 }
 
-/* ------------------------------------------------ Melhor Envio (frete real pelo CEP e etiqueta)
-   Segredos no Cloudflare: ME_TOKEN (token da conta, com permissões de cotação, carrinho, compra, geração,
-   impressão e rastreio) e ME_REMETENTE (JSON com os dados de quem envia: name, phone, email, document,
-   address, number, complement, district, city, state_abbr, postal_code). ME_SANDBOX=1 usa o ambiente de teste.
-   Na aba Loja: freteME { ativo, cepOrigem, peso, altura, largura, comprimento, diasExtras, acrescimo, servicos }.
-   Se o Melhor Envio estiver fora do ar, o pedido segue com a tabela de frete por região. */
-const freteCfg = cfg => { const f = cfg.freteME || {};
-  return { ativo: !!f.ativo, cepOrigem: digitos(f.cepOrigem).slice(0, 8),
-    pacote: { peso: +f.peso > 0 ? +f.peso : 100, altura: +f.altura > 0 ? +f.altura : 5, largura: +f.largura > 0 ? +f.largura : 11, comprimento: +f.comprimento > 0 ? +f.comprimento : 16 },
-    diasExtras: Math.max(0, Math.round(+f.diasExtras || 0)), acrescimo: Math.max(0, +f.acrescimo || 0),
-    servicos: String(f.servicos || "").split(/[^0-9]+/).filter(Boolean) }; };
-const meAtivo = (env, cfg) => !!env.ME_TOKEN && freteCfg(cfg).ativo && freteCfg(cfg).cepOrigem.length === 8;
-async function me(env, caminho, corpo) {
-  const base = env.ME_API || (env.ME_SANDBOX ? "https://sandbox.melhorenvio.com.br" : "https://melhorenvio.com.br");
-  const r = await fetch(base + caminho, { method: corpo ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${env.ME_TOKEN}`, Accept: "application/json", "Content-Type": "application/json", "User-Agent": `PopZin (${env.ME_EMAIL || "pedidos@popzin.com.br"})` },
-    ...(corpo ? { body: JSON.stringify(corpo) } : {}) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j?.error) { const m = j?.message || j?.error || (j?.errors && Object.values(j.errors).flat().join(" ")) || `HTTP ${r.status}`; const e = new Error(`Melhor Envio: ${m}`); e.meStatus = r.status; throw e; }
-  return j;
-}
-/* produtos do pedido (combos viram cada mini), somados por produto */
-function unidadesDe(itensBrutos, produtos) {
-  const soma = {};
-  for (const it of Array.isArray(itensBrutos) ? itensBrutos : []) {
-    const lista = it && it.combo ? (Array.isArray(it.itens) ? it.itens.map(c => ({ id: c.id, q: 1 })) : []) : [{ id: it?.id, q: Math.min(50, Math.max(1, Math.floor(+it?.q || 1))) }];
-    for (const x of lista) { const p = produtos.find(y => +y.id === +x.id && y.ativo !== false); if (p) soma[p.id] = { p, q: (soma[p.id]?.q || 0) + x.q }; }
-  }
-  return Object.values(soma);
-}
-const cacheFrete = new Map();
-async function cotarME(env, cfg, cep, unidades, sub) {
-  const fc = freteCfg(cfg);
-  const products = unidades.map(({ p, q }) => { const e = p.envio || {};
-    return { id: String(p.id), width: +e.largura > 0 ? +e.largura : fc.pacote.largura, height: +e.altura > 0 ? +e.altura : fc.pacote.altura, length: +e.comprimento > 0 ? +e.comprimento : fc.pacote.comprimento,
-             weight: (+e.peso > 0 ? +e.peso : fc.pacote.peso) / 1000, insurance_value: +p.preco || 0, quantity: q }; });
-  const chave = JSON.stringify([fc.cepOrigem, cep, products]);
-  let lista = cacheFrete.get(chave);
-  if (!lista || lista.ate < Date.now()) {
-    const res = await me(env, "/api/v2/me/shipment/calculate", { from: { postal_code: fc.cepOrigem }, to: { postal_code: cep }, products, options: { receipt: false, own_hand: false } });
-    lista = { ate: Date.now() + 10 * 60e3, servicos: Array.isArray(res) ? res : [] };
-    cacheFrete.set(chave, lista); if (cacheFrete.size > 300) cacheFrete.delete(cacheFrete.keys().next().value);
-  }
-  const ops = lista.servicos.filter(sv => sv && !sv.error && +(sv.custom_price ?? sv.price) > 0)
-    .filter(sv => !fc.servicos.length || fc.servicos.includes(String(sv.id)))
-    .map(sv => ({ id: +sv.id, nome: `${sv.company?.name || ""} ${sv.name || ""}`.trim(), empresa: sv.company?.name || "", logo: sv.company?.picture || "",
-                  preco: r2(+(sv.custom_price ?? sv.price) + fc.acrescimo), prazo: (+(sv.custom_delivery_time ?? sv.delivery_time) || 0) + fc.diasExtras,
-                  pacotes: (sv.packages || []).map(pk => ({ altura: +pk.dimensions?.height || fc.pacote.altura, largura: +pk.dimensions?.width || fc.pacote.largura, comprimento: +pk.dimensions?.length || fc.pacote.comprimento, peso: +pk.weight || fc.pacote.peso / 1000 })) }))
-    .sort((a, b) => a.preco - b.preco || a.prazo - b.prazo);
-  const gratis = sub >= (+cfg.freteGratisAcima || Infinity);
-  return ops.map((o, i) => ({ ...o, final: gratis && i === 0 ? 0 : o.preco, ...(gratis && i === 0 ? { gratis: true } : {}) }));   // frete grátis = a opção mais barata
-}
-function aplicarFrete(calc, o) {
-  const frete = r2(o.final), d = +calc.descontoPix || 0;
-  return { ...calc, frete, freteGratis: frete === 0, regiao: `${o.nome}${o.prazo ? ` · até ${o.prazo} dias úteis` : ""}`, total: r2(calc.sub + frete), totalPix: r2(calc.sub * (1 - d) + frete),
-           freteME: { servico: o.id, nome: o.nome, empresa: o.empresa, preco: o.preco, prazo: o.prazo, pacotes: o.pacotes } };
-}
-async function calcularComFrete(env, b, produtos, cfg, cliente, retirada) {
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
-  if (retirada || !meAtivo(env, cfg)) return calc;
-  let ops;
-  try { ops = await cotarME(env, cfg, cliente.cep, unidadesDe(b.itens, produtos), calc.sub); }
-  catch (e) { console.error("melhor envio (cotação)", e.message); return { ...calc, freteReserva: true }; }   // fora do ar: tabela por região
-  if (!ops.length) throw erroPublico("Nenhuma transportadora atende esse CEP. Confira o CEP ou escolha retirar pessoalmente.");
-  const esc = ops.find(o => String(o.id) === String(b.freteServico));
-  if (!esc) throw erroPublico("Escolha o frete de novo — os valores foram atualizados.", 409);
-  return aplicarFrete(calc, esc);
-}
-/* POST /frete — cotação pública (carrinho e página do produto) */
-async function fretePublico(req, env) {
-  const b = await req.json().catch(() => ({}));
-  const cep = digitos(b.cep).slice(0, 8);
-  if (cep.length !== 8) throw erroPublico("CEP inválido.");
-  const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
-  if (!meAtivo(env, cfg)) return { ativo: false };
-  const un = unidadesDe(b.itens, produtos);
-  if (!un.length) throw erroPublico("Escolha pelo menos um produto.");
-  if (un.reduce((s, u) => s + u.q, 0) > 80) throw erroPublico("Quantidade grande demais para cotar. Fale com a gente no WhatsApp.");
-  const sub = un.reduce((s, u) => s + (+u.p.preco || 0) * u.q, 0);   // estimativa para o frete grátis; o valor final é conferido no pagamento
-  let ops;
-  try { ops = await cotarME(env, cfg, cep, un, +b.subtotal > 0 ? Math.min(+b.subtotal, sub) : sub); }
-  catch (e) { console.error("melhor envio (cotação)", e.message); return { ativo: false, erro: true }; }
-  return { ativo: true, cep, opcoes: ops.map(({ pacotes, ...o }) => o) };
-}
-/* Etiqueta: só o administrador (o painel manda o login do Firebase; quem consegue ler o pedido é admin pelas regras) */
-async function exigirAdmin(env, req, id) {
-  const tok = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!tok) throw erroPublico("Faça login no painel.", 401);
-  const r = await fetch(`${fsBase(env)}/pedidos/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${tok}` } });
-  if (r.status === 401 || r.status === 403) throw erroPublico("Sem permissão. Entre de novo no painel.", 403);
-  if (!r.ok) throw erroPublico("Pedido não encontrado.", 404);
-}
-async function salvarEtiqueta(env, id, mudar) {
-  for (let i = 0; i < 3; i++) {
-    const ped = await lerPedido(env, id); if (!ped) throw erroPublico("Pedido não encontrado.", 404);
-    const d = { ...ped.dados, etiqueta: { ...(ped.dados.etiqueta || {}), ...mudar } };
-    if (mudar.rastreio && !ped.dados.rastreio) d.rastreio = mudar.rastreio;
-    if (await gravarPedidoSe(env, ped, d, ped.status)) return d.etiqueta;
-  }
-  throw erroPublico("O pedido mudou enquanto gerava a etiqueta. Tente de novo.", 409);
-}
-async function rastreioME(env, meId) {
-  const t = await me(env, "/api/v2/me/shipment/tracking", { orders: [meId] }).catch(() => ({}));
-  return String(t?.[meId]?.tracking || "").toUpperCase();
-}
-async function gerarEtiqueta(req, env) {
-  const b = await req.json().catch(() => ({}));
-  const id = String(b.pedido || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  await exigirAdmin(env, req, id);
-  if (!env.ME_TOKEN || !env.ME_REMETENTE) throw erroPublico("Melhor Envio não configurado: faltam os segredos ME_TOKEN e ME_REMETENTE no Cloudflare.");
-  let rem; try { rem = JSON.parse(env.ME_REMETENTE); } catch { throw erroPublico("O segredo ME_REMETENTE não é um JSON válido."); }
-  const ped = await lerPedido(env, id); if (!ped) throw erroPublico("Pedido não encontrado.", 404);
-  const d = ped.dados, et = d.etiqueta || {};
-  if (et.url) return et;
-  if (!["pago", "preparo", "enviado"].includes(ped.status)) throw erroPublico("Só dá para gerar etiqueta de pedido pago.");
-  if (d.entrega === "retirada") throw erroPublico("Pedido de retirada pessoalmente não tem etiqueta.");
-  const servico = +(d.freteME?.servico || b.servico);
-  if (!servico) throw erroPublico("Este pedido não tem transportadora escolhida. Escolha o serviço para gerar a etiqueta.");
-  const cfg = await lerConfig(env), fc = freteCfg(cfg), c = d.cliente || {};
-  let meId = et.id;
-  if (!meId) {
-    const unidades = (d.itens || []).flatMap(i => Array.isArray(i.componentes) ? i.componentes.map(x => ({ nome: x.nome, q: 1, un: r2(i.un / i.componentes.length) })) : [{ nome: i.nome, q: i.q, un: i.un }]);
-    const nUn = unidades.reduce((s, u) => s + u.q, 0) || 1;
-    const volumes = d.freteME?.pacotes?.length ? d.freteME.pacotes.map(pk => ({ height: pk.altura, width: pk.largura, length: pk.comprimento, weight: pk.peso }))
-      : [{ height: fc.pacote.altura * Math.min(nUn, 4), width: fc.pacote.largura, length: fc.pacote.comprimento, weight: fc.pacote.peso * nUn / 1000 }];
-    const cart = await me(env, "/api/v2/me/cart", {
-      service: servico, from: rem,
-      to: { name: c.nome, phone: c.telefone, email: c.email, document: c.cpf, address: c.rua, complement: c.complemento || "", number: c.numero, district: c.bairro || "-",
-            city: c.cidade, state_abbr: c.uf, country_id: "BR", postal_code: c.cep, note: `Pedido ${id.toUpperCase()}` },
-      products: unidades.map(u => ({ name: String(u.nome).slice(0, 100), quantity: u.q, unitary_value: u.un })),
-      volumes, options: { insurance_value: r2(+d.sub || 0), receipt: false, own_hand: false, reverse: false, non_commercial: true, platform: "PopZin", tags: [{ tag: id.toUpperCase(), url: null }] },
-    });
-    meId = cart.id;
-    await salvarEtiqueta(env, id, { id: meId, etapa: "carrinho", preco: +cart.price || null, servico: d.freteME?.nome || String(servico), em: new Date().toISOString() });
-  }
-  if (!["paga", "gerada"].includes(et.etapa)) {
-    try { await me(env, "/api/v2/me/shipment/checkout", { orders: [meId] }); }
-    catch (e) { if (!/pag|paid|already/i.test(e.message)) throw erroPublico(`${e.message} — confira o saldo da carteira no Melhor Envio e tente de novo.`); }
-    await salvarEtiqueta(env, id, { etapa: "paga" });
-  }
-  if (et.etapa !== "gerada") { await me(env, "/api/v2/me/shipment/generate", { orders: [meId] }).catch(e => { if (!/gerad|generated/i.test(e.message)) throw e; }); await salvarEtiqueta(env, id, { etapa: "gerada" }); }
-  const pr = await me(env, "/api/v2/me/shipment/print", { mode: "public", orders: [meId] });
-  const rastreio = await rastreioME(env, meId);
-  return await salvarEtiqueta(env, id, { url: pr.url || "", etapa: "pronta", ...(rastreio ? { rastreio } : {}) });
-}
-async function atualizarRastreio(req, env) {
-  const b = await req.json().catch(() => ({}));
-  const id = String(b.pedido || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  await exigirAdmin(env, req, id);
-  const ped = await lerPedido(env, id); if (!ped?.dados.etiqueta?.id) throw erroPublico("Este pedido não tem etiqueta.");
-  const rastreio = await rastreioME(env, ped.dados.etiqueta.id);
-  if (!rastreio) return { ...ped.dados.etiqueta, aviso: "O código de rastreio ainda não saiu. Costuma aparecer depois da postagem." };
-  return await salvarEtiqueta(env, id, { rastreio });
-}
-
 /* Cotação antes de pagar: o mesmo cálculo do pagamento (com o limite do preço de lançamento por CPF),
    para o checkout mostrar o valor certo antes do cliente escolher Pix ou cartão. Não cria nada. */
 async function cotacao(req, env) {
@@ -513,8 +354,8 @@ async function cotacao(req, env) {
   const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = await calcularComFrete(env, b, produtos, cfg, cliente, retirada);
-  return { total: calc.total, totalPix: calc.totalPix, sub: calc.sub, frete: calc.frete, ...(calc.freteME ? { freteME: { servico: calc.freteME.servico, nome: calc.freteME.nome, prazo: calc.freteME.prazo } } : {}),
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
+  return { total: calc.total, totalPix: calc.totalPix, sub: calc.sub, frete: calc.frete,
            itens: calc.itens.map(i => ({ id: i.id, nome: i.nome, q: i.q, un: i.un, ...(i.cheio ? { cheio: true } : {}), ...(i.jaComprou ? { jaComprou: true } : {}) })) };
 }
 
@@ -579,7 +420,7 @@ async function criarPix(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = await calcularComFrete(env, b, produtos, cfg, cliente, retirada);
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
 
   const id = "pz" + Date.now().toString(36) + hex(2);
   const token = hex(12);
@@ -632,7 +473,7 @@ async function pagarCartao(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = await calcularComFrete(env, b, produtos, cfg, cliente, retirada);
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
   const total = calc.total;                                    // cartão: sem o desconto do Pix
   const maxParc = Math.max(1, Math.min(12, +cfg.maxParcelas || 6));
   const parcelas = Math.max(1, Math.min(maxParc, Math.floor(+b.cartao.installments || 1)));

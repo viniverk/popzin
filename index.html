@@ -210,27 +210,6 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   body.gaveta-aberta .monta-combo,body.pp-aberta .monta-combo:not(:has(.cheio)){display:none}
   body.montando #zapFlut{bottom:235px}
   body.montando .grade{padding-bottom:170px}
-  .frete-cep{display:grid;gap:8px}
-  .fc-linha{display:flex;gap:6px}
-  .fc-linha input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--borda);border-radius:12px;font:700 .95rem Nunito,sans-serif}
-  .fc-linha .btn{width:auto;padding:10px 14px}
-  .fc-opcoes{display:grid;gap:6px}
-  .fc-op{display:flex;align-items:center;gap:8px;border:1px solid var(--borda);border-radius:12px;padding:8px 10px;cursor:pointer;font-size:.88rem;background:#fff}
-  .fc-op:has(input:checked){border-color:var(--cor);background:#f6f0ff}
-  .fc-op input{accent-color:var(--cor);width:auto;margin:0}
-  .g-rodape .fc-op{display:flex!important;flex-direction:row!important;align-items:center!important;gap:8px!important;margin:0!important;font-weight:700}
-  .g-rodape .fc-op input{width:18px!important;height:18px;flex:0 0 auto;padding:0!important}
-  .g-rodape .fc-linha input{width:auto!important}
-  .g-rodape .fc-linha .btn{margin:0!important}
-  .fc-nome{flex:1;display:flex;flex-direction:column;font-weight:700;line-height:1.2}
-  .fc-nome img{height:16px;width:auto;align-self:flex-start;margin-bottom:2px}
-  .fc-nome small{font-weight:600;color:var(--suave);font-size:.76rem}
-  .fc-msg{font-size:.82rem;color:var(--suave)}
-  .fc-msg.erro{color:#c62828;font-weight:700}
-  .fc-opcoes.grande .fc-op{padding:12px}
-  .ck-acoes{display:flex;gap:8px;margin-top:12px}.ck-acoes .btn{flex:1}
-  .pp-frete{margin-top:10px;border-top:1px dashed var(--borda);padding-top:10px;display:grid;gap:8px}
-  .pp-frete b{font-size:.9rem}
   .aviso-borrado{background:#f3edff;color:var(--cor);border-radius:12px;padding:10px 12px;font-weight:800;text-align:center}
   body.sem-precos #btnCarrinho, body.sem-precos #gaveta, body.sem-precos #barraFrete, body.sem-precos .btn-pedido{display:none!important}
   .preco-breve{display:inline-block;font-weight:800;color:var(--cor);background:rgba(123,47,247,.1);border-radius:99px;padding:5px 12px;font-size:.85rem}
@@ -599,28 +578,6 @@ let regiao = ler("popzin_regiao", "");
 const RET = "Retirar pessoalmente";                                      // opção de retirada (frete grátis)
 const retiradaOn = () => !!CONFIG.retiradaAtiva;
 const ehRetirada = () => retiradaOn() && regiao === RET;
-/* ---------- frete pelo CEP (Melhor Envio, ligado na aba Loja). Se o servidor disser que não está ativo, volta para a tabela por região */
-let freteSel = ler("popzin_frete", null);      // {cep, sig, id, nome, prazo, final}
-let freteOps = null, freteOpsSig = "", freteCep = (freteSel && freteSel.cep) || "", freteCarregando = false, meFalhou = false;
-const meOn = () => !!(CONFIG.freteME && CONFIG.freteME.ativo) && !meFalhou;
-const assinaturaCarrinho = () => JSON.stringify(itensPedido());
-const fmtCep = c => String(c||"").replace(/\D/g,"").slice(0,8).replace(/^(\d{5})(\d)/, "$1-$2");
-const freteValido = cep => !!freteSel && freteSel.sig === assinaturaCarrinho() && (!cep || freteSel.cep === String(cep).replace(/\D/g,""));
-async function cotarFreteAPI(cep, itens, subtotal){
-  const r = await fetch(`${API}/frete`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({ cep, itens, subtotal })});
-  const j = await r.json().catch(() => ({}));
-  if(!r.ok) throw new Error(j.erro || "Não foi possível calcular o frete agora.");
-  return j;
-}
-const prazoTxt = o => o.prazo ? `até ${o.prazo} dia${o.prazo > 1 ? "s" : ""} úte${o.prazo > 1 ? "is" : "il"}` : "";
-/* frete que vale agora para o carrinho/checkout */
-function freteAtual(sub, ret, uf, cep){
-  if(ret) return { frete: 0, gratis: true, rotulo: "🏪 Retirada pessoalmente" };
-  if(meOn()) return freteValido(cep) ? { frete: +freteSel.final || 0, gratis: !(+freteSel.final), rotulo: `🚚 ${freteSel.nome}${freteSel.prazo ? ` (${prazoTxt(freteSel)})` : ""}` }
-                                     : { frete: 0, gratis: false, pendente: true, rotulo: "🚚 Frete (calcule pelo CEP)" };
-  const reg = uf ? regiaoPorUF(uf) : regiao, gratis = sub >= CONFIG.freteGratisAcima;
-  return { frete: gratis ? 0 : (+CONFIG.fretes[reg] || 0), gratis, rotulo: `Frete${reg ? ` (${reg})` : ""}`, reg };
-}
 
 /* carrega dados publicados pelo painel (produtos.json / loja.json); se falhar, usa os exemplos acima */
 async function carregarJSON(arq){
@@ -1082,9 +1039,6 @@ function desenharProduto(){
           ${ehMini(p) ? `<div class="pp-acoes"><button type="button" class="btn" id="ppAddMini">+ Escolher para o ${escH(comboCfgC().nome)} 🎁</button><button type="button" class="btn sec" id="ppAdd">Comprar só este 🛒</button></div>` : `<div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}
           ${p.encomenda ? "" : (() => { const est = coresDe(p).length ? estoqueCor(corDe(p, ppCor)) : +p.estoque || 0, cor = coresDe(p).length ? corDe(p, ppCor) : null;
             return `<div class="estoque-info ${est <= 5 ? "pouco" : ""}">📦 ${est} ${est === 1 ? "disponível" : "disponíveis"}${cor ? ` na cor ${escH(cor.nome)}` : ""}${est <= 5 ? " — corre!" : ""}</div>`; })()}`}
-        ${meOn() && !esg ? `<div class="pp-frete"><b>🚚 Calcular frete e prazo</b>
-          <div class="fc-linha"><input id="ppCep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="Seu CEP" value="${escH(fmtCep(freteCep))}"><button type="button" class="btn sec" id="ppCepOk">Calcular</button></div>
-          <div id="ppFreteRes" class="fc-opcoes"></div></div>` : ""}
         <div class="pp-compart">
           <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olha esse ${p.nome} da PopZin 😍 ${link}`)}">💬 Enviar no WhatsApp</a>
           <button type="button" class="btn sec" id="ppCopiar">🔗 Copiar link</button>
@@ -1099,7 +1053,6 @@ const sairDoProduto = () => { if(ppAtual) fecharProduto(); };
 $("#abas").addEventListener("click", sairDoProduto, true);
 ["#selColecao","#selOrdem","#busca"].forEach(s => $(s).addEventListener("input", sairDoProduto, true));
 document.querySelector("header .logo").addEventListener("click", sairDoProduto);
-$("#pagProd").addEventListener("keydown", e => { if(e.target.id === "ppCep" && e.key === "Enter"){ e.preventDefault(); if(ppAtual) freteProduto(ppAtual); } });
 $("#pagProd").addEventListener("click", async e => {
   const p = ppAtual; if(!p) return;
   const g = e.target.closest("[data-ppgal]"), f = e.target.closest("[data-ppfoto]"), c = e.target.closest("[data-ppcor]"), q = e.target.closest("[data-ppqtd]");
@@ -1107,7 +1060,6 @@ $("#pagProd").addEventListener("click", async e => {
   if(c){ ppCor = c.dataset.ppcor; corSel[p.id] = ppCor; ppGi = 0; desenharProduto(); return; }
   if(q){ ppQtd = Math.max(1, Math.min(20, ppQtd + +q.dataset.ppqtd)); $("#ppQtdN").textContent = ppQtd; return; }
   if(e.target.id === "ppAddMini"){ addMini(p, ppCor); return; }
-  if(e.target.id === "ppCepOk"){ freteProduto(p); return; }
   if(e.target.id === "ppAdd" || e.target.id === "ppComprar"){
     const n = addAoCarrinho(p, ppCor, !!$("#ppChav")?.checked, ppQtd); if(!n) return;
     if(e.target.id === "ppComprar"){ fecharProduto(); abrir(true); setTimeout(() => $("#pagarPix")?.click(), 250); }
@@ -1193,39 +1145,6 @@ function itensNormais(){
 }
 /* texto do preço de uma linha do carrinho: "R$ 9,90 un." ou "1× R$ 9,90 + 1× R$ 15,00 (preço cheio)" */
 const precoLinha = i => i.qCheio ? `${i.qLanc ? `${i.qLanc}× ${brl(i.un)} 🚀 + ` : ""}${i.qCheio}× ${brl(i.unCheio)} <small>(preço cheio)</small>` : `${brl(i.un)} un.`;
-/* página do produto: cota este produto (na quantidade escolhida) para o CEP */
-async function freteProduto(p){
-  const cep = ($("#ppCep")?.value || "").replace(/\D/g,""), box = $("#ppFreteRes"); if(!box) return;
-  if(cep.length !== 8){ box.innerHTML = `<div class="fc-msg erro">Digite um CEP com 8 números.</div>`; return; }
-  box.innerHTML = `<div class="fc-msg">Calculando…</div>`;
-  try{
-    const j = await cotarFreteAPI(cep, [{ id: p.id, q: ppQtd || 1, ...(ppCor ? { cor: ppCor } : {}) }], (+p.preco || 0) * (ppQtd || 1));
-    if(!j.ativo){ box.innerHTML = `<div class="fc-msg">O cálculo de frete está indisponível agora. Você vê o valor no carrinho.</div>`; return; }
-    if(freteCep !== cep){ freteCep = cep; }
-    const ops = j.opcoes || [];
-    box.innerHTML = ops.length ? ops.map(o => `<div class="fc-op" style="cursor:default"><span class="fc-nome">${o.logo ? `<img src="${escH(o.logo)}" alt="">` : ""}${escH(o.nome)}<small>${prazoTxt(o)}</small></span><b class="v-preco">${o.final === 0 ? "Grátis" : brl(o.final)}</b></div>`).join("")
-      + `<div class="fc-msg">${p.encomenda ? "O prazo conta depois da produção. " : ""}Comprando mais itens, o frete costuma sair mais barato por peça.${retiradaOn() ? " Também dá para retirar pessoalmente." : ""}</div>`
-      : `<div class="fc-msg erro">Nenhuma transportadora atende esse CEP.</div>`;
-  }catch(err){ box.innerHTML = `<div class="fc-msg erro">${escH(err.message)}</div>`; }
-}
-async function calcularFreteCarrinho(cep){
-  cep = String(cep||"").replace(/\D/g,"");
-  if(cep.length !== 8){ freteOps = { erro: "Digite um CEP com 8 números." }; atualizaCarrinho(); return; }
-  freteCep = cep; freteCarregando = true;
-  const sig = assinaturaCarrinho(), sub = itensCarrinho().reduce((s,i)=>s+i.valor,0); freteOpsSig = cep + sig;
-  atualizaCarrinho();
-  try{
-    const j = await cotarFreteAPI(cep, itensPedido(), sub);
-    if(!j.ativo){ meFalhou = true; freteOps = null; }
-    else {
-      freteOps = j;
-      const ant = freteSel && freteSel.cep === cep ? (j.opcoes || []).find(o => o.id === freteSel.id) : null, o = ant || (j.opcoes || [])[0];
-      if(o && !ehRetirada()){ freteSel = { cep, sig, id: o.id, nome: o.nome, prazo: o.prazo, final: o.final }; salvar("popzin_frete", freteSel); }
-      if(!(j.opcoes || []).length) freteOps = { erro: "Nenhuma transportadora atende esse CEP." };
-    }
-  }catch(e){ freteOps = { erro: e.message }; }
-  freteCarregando = false; atualizaCarrinho();
-}
 function atualizaCarrinho(){
   const itens = itensCarrinho();
   $("#nCarrinho").textContent = itens.reduce((s,i)=>s+i.q,0);
@@ -1242,26 +1161,19 @@ function atualizaCarrinho(){
     </div>`).join("");
   const sub = itens.reduce((s,i)=>s+i.valor,0);
   const ret = ehRetirada();
-  const fa = freteAtual(sub, ret);
-  const gratis = fa.gratis, frete = fa.frete;
-  if(meOn() && !ret && itens.length && freteCep.length === 8 && freteOpsSig !== freteCep + assinaturaCarrinho() && !freteCarregando) setTimeout(() => calcularFreteCarrinho(freteCep), 0);
+  const gratis = ret || sub >= CONFIG.freteGratisAcima;
+  const frete = gratis ? 0 : CONFIG.fretes[regiao];
   const falta = CONFIG.freteGratisAcima - sub;
   const total = sub + frete;
   $("#gRodape").innerHTML = `
     <div class="falta-frete">${ret ? "🏪 Retirada pessoalmente: sem frete!" : gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
     ${ret ? "" : `<div class="barra"><i style="width:${Math.min(100,sub/CONFIG.freteGratisAcima*100)}%"></i></div>`}
-    ${meOn() ? `<div class="frete-cep"><b>Entrega</b>
-      <div class="fc-linha"><input id="cepFrete" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="Seu CEP" value="${escH(fmtCep(freteCep))}"><button type="button" class="btn sec" id="btnCepFrete">${freteCarregando ? "…" : "Calcular"}</button></div>
-      <div class="fc-opcoes">${freteCarregando ? `<div class="fc-msg">Calculando o frete…</div>` : (freteOps && freteOps.erro) ? `<div class="fc-msg erro">${escH(freteOps.erro)}</div>` : (freteOps?.opcoes || []).map(o => `
-        <label class="fc-op"><input type="radio" name="fcOp" value="${o.id}" ${!ret && freteSel && freteSel.id === o.id && freteValido() ? "checked" : ""}><span class="fc-nome">${o.logo ? `<img src="${escH(o.logo)}" alt="">` : ""}${escH(o.nome)}<small>${prazoTxt(o)}</small></span><b class="v-preco">${o.final === 0 ? "Grátis" : brl(o.final)}</b></label>`).join("")}
-        ${retiradaOn() ? `<label class="fc-op"><input type="radio" name="fcOp" value="ret" ${ret ? "checked" : ""}><span class="fc-nome">🏪 Retirar pessoalmente</span><b>Grátis</b></label>` : ""}
-        ${!freteOps && !ret && !freteCarregando ? `<div class="fc-msg">Digite o CEP para ver as opções e o prazo.</div>` : ""}</div>
-    </div>` : `<label>Entrega
+    <label>Entrega
       <select id="selRegiao">${Object.keys(CONFIG.fretes).map(r=>`<option value="${escH(r)}" ${r===regiao?"selected":""}>📦 ${escH(r)}</option>`).join("")}${retiradaOn() ? `<option value="${RET}" ${ret?"selected":""}>🏪 Retirar pessoalmente (grátis)</option>` : ""}</select>
-    </label>`}
+    </label>
     ${ret && CONFIG.retiradaLocal ? `<div class="enc-info" style="color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal)}</div>` : ""}
     <div class="linha"><span>Subtotal</span><span>${brl(sub)}</span></div>
-    <div class="linha"><span>${ret ? "Retirada" : meOn() && freteValido() ? escH(freteSel.nome) : "Frete"}</span><span>${fa.pendente ? "calcule pelo CEP" : gratis ? "Grátis" : brl(frete)}</span></div>
+    <div class="linha"><span>${ret ? "Retirada" : "Frete"}</span><span>${gratis?"Grátis":brl(frete)}</span></div>
     <div class="linha total"><span>Total</span><span>${brl(total)}</span></div>
     <div class="linha pix"><span>No Pix (${CONFIG.descontoPix*100}% off nos produtos)</span><span>${brl(pixDe(sub)+frete)}</span></div>
     <input id="obs" placeholder="Observação (cor, presente...)">
@@ -1271,21 +1183,11 @@ function atualizaCarrinho(){
     <button class="btn sec" id="continuar">← Continuar comprando</button>
     <button class="limpar" id="limpar">Esvaziar carrinho</button>`;
   $("#continuar").onclick = () => abrir(false);
-  if($("#selRegiao")) $("#selRegiao").onchange = e => { regiao=e.target.value; salvar("popzin_regiao",regiao); atualizaCarrinho(); };
-  if($("#btnCepFrete")){
-    const ir = () => calcularFreteCarrinho($("#cepFrete").value);
-    $("#btnCepFrete").onclick = ir; $("#cepFrete").onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); ir(); } };
-    $("#cepFrete").oninput = e => { const v = e.target.value.replace(/\D/g,""); if(v.length === 8 && v !== freteCep) ir(); };
-    document.querySelectorAll('[name="fcOp"]').forEach(r => r.onchange = () => {
-      if(r.value === "ret"){ regiao = RET; salvar("popzin_regiao", regiao); }
-      else { const o = (freteOps?.opcoes || []).find(x => String(x.id) === r.value); if(regiao === RET){ regiao = ""; salvar("popzin_regiao", regiao); }
-        if(o){ freteSel = { cep: freteCep, sig: assinaturaCarrinho(), id: o.id, nome: o.nome, prazo: o.prazo, final: o.final }; salvar("popzin_frete", freteSel); } }
-      atualizaCarrinho(); });
-  }
+  $("#selRegiao").onchange = e => { regiao=e.target.value; salvar("popzin_regiao",regiao); atualizaCarrinho(); };
   const montaLink = () => { if(!$("#finalizar")) return;
     const linhas = itens.map(({p,q,c,combo,corNome,qCheio,valor})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""}${qCheio?` (${qCheio} no preço cheio)`:""} — ${brl(valor)}`).join("\n");
     const obs = $("#obs").value.trim();
-    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : fa.pendente ? `Frete: a combinar (CEP ${fmtCep(freteCep) || "?"})` : `${meOn() ? `Frete (${freteSel.nome}, CEP ${fmtCep(freteSel.cep)})` : `Frete (${regiao})`}: ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
+    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
   if($("#pagarPix")) $("#pagarPix").onclick = () => abrirCheckout($("#obs").value.trim());
@@ -1420,7 +1322,7 @@ function telaDados(erro){
     try{ const r = await fetch(`https://viacep.com.br/ws/${c}/json/`); const j = await r.json();
       if(!j.erro){ f.rua.value = j.logradouro || f.rua.value; f.bairro.value = j.bairro || f.bairro.value; f.cidade.value = j.localidade || f.cidade.value; f.uf.value = j.uf || f.uf.value; resumo(); f.numero.focus(); } }catch(e){}
   });
-  f.uf.onchange = resumo; f.cep.addEventListener("input", () => { if(meOn()) resumo(); });
+  f.uf.onchange = resumo;
   /* entrega x retirada: esconde o endereço e tira a obrigatoriedade */
   const modoEntrega = () => {
     const ret = f.entrega?.value === "retirada"; ckEntrega = ret ? "retirada" : "entrega";
@@ -1437,14 +1339,14 @@ function telaDados(erro){
     if(falta){ falta.focus(); return toast(falta.type==="checkbox" ? "Aceite a política de privacidade" : "Preencha os campos obrigatórios"); }
     salvar("popzin_cliente", dados);
     ckCliente = dados;
-    seguirPagamento();
+    temCartao() ? telaEscolha() : gerarPix();
   };
 }
 let ckCliente = null, ckEntrega = "";
 const itensPedido = () => itensCarrinho().map(i => i.comboMini ? {combo:"mini", itens: i.comboMini.itens.map(x => ({id:+x.id, ...(x.cor ? {cor:x.cor} : {})}))} : ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
 function totaisCheckout(uf){
   const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0), ret = ckEntrega === "retirada";
-  const fa = freteAtual(sub, ret, uf, ckCliente?.cep), reg = ret ? "retirada" : fa.reg || fa.rotulo, gratis = fa.gratis, frete = fa.frete;
+  const reg = ret ? "retirada" : uf ? regiaoPorUF(uf) : regiao, gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   return {sub, frete, gratis, reg, pix: pixDe(sub)+frete, cartao: sub+frete};
 }
 async function gerarPix(){
@@ -1452,9 +1354,8 @@ async function gerarPix(){
   $("#ckCorpo").innerHTML = `<div class="ck-pix"><div class="ck-aguarde"><i></i> Gerando o seu Pix…</div></div>`;
   try{
     const r = await fetch(`${API}/pix`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), freteServico: freteSel?.id })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido() })});
     const j = await r.json().catch(() => ({}));
-    if(r.status === 409 && meOn()){ freteSel = null; salvar("popzin_frete", null); return telaFrete(j.erro); }
     if(!r.ok) throw new Error(j.erro || "Não foi possível gerar o Pix.");
     salvar("popzin_ultimo_pedido", {id:j.id, t:j.token});
     telaPix(j);
@@ -1469,46 +1370,20 @@ const maxParcelas = () => Math.max(1, Math.min(12, +CONFIG.maxParcelas || 6));
 let ckCot = null;
 async function cotarLancamento(){
   ckCot = null;
-  if(!API || !(itensCarrinho().some(i => lancLimitado(i.p)) || (meOn() && ckEntrega !== "retirada"))) return;
+  if(!API || !itensCarrinho().some(i => lancLimitado(i.p))) return;
   try{
     const r = await fetch(`${API}/cotacao`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido(), freteServico: freteSel?.id })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido() })});
     if(r.ok) ckCot = await r.json();
-    else if(r.status === 409 && meOn()){ freteSel = null; salvar("popzin_frete", null); }
   }catch(e){}
 }
 const avisoJaComprou = () => { const n = [...new Set((ckCot?.itens || []).filter(i => i.jaComprou).map(i => i.nome.replace(" (preço cheio)","")))];
   return n.length ? `<div style="font-size:.85rem;background:#fff6db;border-radius:10px;padding:8px 10px">🚀 Este CPF já comprou ${escH(n.join(", "))} no preço de lançamento, então desta vez ${n.length > 1 ? "eles saem" : "sai"} pelo preço cheio. Os valores abaixo já estão certos.</div>` : ""; };
-/* depois dos dados: com o Melhor Envio ligado, o cliente escolhe a transportadora para o CEP digitado */
-function seguirPagamento(){
-  if(meOn() && ckEntrega !== "retirada" && !freteValido(ckCliente.cep)) return telaFrete();
-  temCartao() ? telaEscolha() : gerarPix();
-}
-async function telaFrete(aviso){
-  $("#ckTitulo").textContent = "Escolha o frete";
-  $("#ckCorpo").innerHTML = `<div class="ck-aguarde"><i></i> Calculando o frete para o CEP ${escH(fmtCep(ckCliente.cep))}…</div>`;
-  let j;
-  try{ j = await cotarFreteAPI(ckCliente.cep, itensPedido(), itensCarrinho().reduce((s,i)=>s+i.valor,0)); }
-  catch(e){ $("#ckCorpo").innerHTML = `<div class="ck-erro">${escH(e.message)}</div><button class="btn sec" type="button" id="ckVoltarF">← Voltar e conferir o CEP</button>`; $("#ckVoltarF").onclick = () => telaDados(); return; }
-  if(!j.ativo){ meFalhou = true; return seguirPagamento(); }       // Melhor Envio fora do ar: segue pela tabela por região
-  const ops = j.opcoes || [];
-  if(!ops.length){ $("#ckCorpo").innerHTML = `<div class="ck-erro">Nenhuma transportadora atende o CEP ${escH(fmtCep(ckCliente.cep))}. Confira o CEP${retiradaOn() ? " ou escolha retirar pessoalmente" : ""}.</div><button class="btn sec" type="button" id="ckVoltarF">← Voltar</button>`; $("#ckVoltarF").onclick = () => telaDados(); return; }
-  freteCep = String(ckCliente.cep).replace(/\D/g,""); freteOps = j; freteOpsSig = freteCep + assinaturaCarrinho();
-  const atual = freteSel && freteSel.cep === freteCep ? freteSel.id : ops[0].id;
-  $("#ckCorpo").innerHTML = `${aviso ? `<div class="ck-erro">${escH(aviso)}</div>` : ""}
-    <div class="fc-opcoes grande">${ops.map(o => `<label class="fc-op"><input type="radio" name="ckFc" value="${o.id}" ${o.id === atual ? "checked" : ""}><span class="fc-nome">${o.logo ? `<img src="${escH(o.logo)}" alt="">` : ""}${escH(o.nome)}<small>${prazoTxt(o)}${o.gratis ? " · frete grátis 🎉" : ""}</small></span><b>${o.final === 0 ? "Grátis" : brl(o.final)}</b></label>`).join("")}</div>
-    <p style="font-size:.8rem;color:var(--suave);margin:8px 0 0">O prazo conta a partir da postagem${itensCarrinho().some(i => i.p.encomenda) ? ", depois da produção dos itens sob encomenda" : ""}.</p>
-    <div class="ck-acoes"><button class="btn sec" type="button" id="ckVoltarF">← Voltar</button><button class="btn" type="button" id="ckFcOk">Continuar</button></div>`;
-  $("#ckVoltarF").onclick = () => telaDados();
-  $("#ckFcOk").onclick = () => { const v = document.querySelector('[name="ckFc"]:checked')?.value, o = ops.find(x => String(x.id) === v); if(!o) return;
-    freteSel = { cep: String(ckCliente.cep).replace(/\D/g,""), sig: assinaturaCarrinho(), id: o.id, nome: o.nome, prazo: o.prazo, final: o.final }; salvar("popzin_frete", freteSel); seguirPagamento(); };
-}
 async function telaEscolha(){
-  if(itensCarrinho().some(i => lancLimitado(i.p)) || (meOn() && ckEntrega !== "retirada")){
+  if(itensCarrinho().some(i => lancLimitado(i.p))){
     $("#ckTitulo").textContent = "Como você quer pagar?";
     $("#ckCorpo").innerHTML = `<div class="ck-aguarde"><i></i> Conferindo os valores…</div>`;
     await cotarLancamento();
-    if(meOn() && ckEntrega !== "retirada" && !freteValido(ckCliente.cep)) return telaFrete("O frete foi atualizado. Escolha de novo, por favor.");
   } else ckCot = null;
   const t = totaisCheckout(ckCliente.uf), mx = maxParcelas();
   if(ckCot){ t.pix = ckCot.totalPix; t.cartao = ckCot.total; }
@@ -1591,7 +1466,7 @@ async function telaCartao(){
           if(tsTok === ""){ $("#ckErroCartao").innerHTML = `<div class="ck-erro">Aguarde a verificação de segurança (logo acima do formulário) e clique em Pagar de novo.</div>`; return reject(); }
           try{
             const r = await fetch(`${API}/cartao`, {method:"POST", headers:{"Content-Type":"application/json"},
-              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), freteServico: freteSel?.id, cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
+              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
             resetTurnstile();
             const j = await r.json().catch(() => ({}));
             if(!r.ok) throw new Error(j.erro || "Pagamento não aprovado.");
@@ -1638,12 +1513,12 @@ function telaAnalise(p){
 function resumo(){
   const f = $("#ckForm"); if(!f) return;
   const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0);
-  const ret = ckEntrega === "retirada", uf = f.uf.value, cepF = (f.cep?.value || "").replace(/\D/g,"");
-  const fa = freteAtual(sub, ret, uf, cepF.length === 8 ? cepF : ""), gratis = fa.gratis, frete = fa.frete, reg = fa.reg;
+  const ret = ckEntrega === "retirada", uf = f.uf.value, reg = uf ? regiaoPorUF(uf) : regiao;
+  const gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   $("#ckResumo").innerHTML = `
     ${itens.map(i => `<div class="linha"><span>${i.q}× ${escH(i.p.nome)}${i.corNome?` (${escH(i.corNome)})`:""}${i.p.encomenda?" 🛠️":""}${i.c?" 🔑":""}</span><span>${brl(i.valor)}</span></div>`).join("")}
     ${itens.some(i => lancLimitado(i.p)) ? `<div class="linha" style="color:var(--suave);font-size:.8rem"><span>🚀 Preço de lançamento: 1 unidade por CPF. Se você já comprou o item antes, ele sai pelo preço cheio.</span></div>` : ""}
-    <div class="linha"><span>${ret ? "🏪 Retirada pessoalmente" : meOn() ? (fa.pendente ? "🚚 Frete (você escolhe no próximo passo)" : escH(fa.rotulo)) : `Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}`}</span><span>${fa.pendente ? "—" : gratis ? "Grátis" : brl(frete)}</span></div>
+    <div class="linha"><span>${ret ? "🏪 Retirada pessoalmente" : `Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}`}</span><span>${gratis ? "Grátis" : brl(frete)}</span></div>
     <div class="linha pix"><span>Desconto Pix (${Math.round(CONFIG.descontoPix*100)}% nos produtos)</span><span>− ${brl(sub*CONFIG.descontoPix)}</span></div>
     <div class="linha total"><b>Total no Pix</b><b>${brl(pixDe(sub)+frete)}</b></div>
     ${temCartao() ? `<div class="linha" style="color:var(--suave)"><span>No cartão (${maxParcelas() > 1 ? `até ${maxParcelas()}x` : "à vista"})</span><span>${brl(sub+frete)}</span></div>` : ""}

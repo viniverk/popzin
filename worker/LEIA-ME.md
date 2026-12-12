@@ -44,19 +44,3 @@ Nunca coloque o Access Token nem a conta de serviço no GitHub: só nas variáve
 2. URL: `https://popzin-api.discipulos-pagamento.workers.dev/webhook`, evento **Pagamentos** → Salvar.
 3. Revele a **assinatura secreta** e cadastre no Worker como Secret `MP_WEBHOOK_SECRET`.
 Avisos com assinatura errada passam a ser recusados (401).
-
-## Melhor Envio (frete pelo CEP e etiqueta)
-
-1. Crie a conta em melhorenvio.com.br e confirme os dados (CPF ou CNPJ e endereço de quem envia).
-2. Em **Integrações → Permissões de acesso → Gerar novo token**, marque: cotação de fretes (`shipping-calculate`),
-   carrinho (`cart-read`, `cart-write`), compra (`shipping-checkout`), geração (`shipping-generate`),
-   impressão (`shipping-print`), rastreio (`shipping-tracking`) e pedidos (`orders-read`). Copie o token.
-3. No Cloudflare → Workers → popzin-api → Settings → Variables and Secrets, crie (tipo **Secret**):
-   - `ME_TOKEN` = o token copiado
-   - `ME_REMETENTE` = os dados de quem envia, em uma linha, por exemplo:
-     `{"name":"Seu Nome","phone":"47999999999","email":"pedidos@popzin.com.br","document":"SEU_CPF_SO_NUMEROS","address":"Rua X","number":"123","complement":"","district":"Bairro","city":"Joinville","state_abbr":"SC","postal_code":"89200000"}`
-   - (opcional) `ME_SANDBOX` = `1` para testar no ambiente de teste do Melhor Envio (token do sandbox).
-4. No painel, aba Loja → Entrega, marque "Frete real pelo CEP", informe o CEP de onde sai e o pacote padrão.
-5. Coloque saldo na carteira do Melhor Envio: o botão "Gerar etiqueta" do painel compra a etiqueta com esse saldo.
-
-Se o token vencer ou o Melhor Envio sair do ar, a loja continua vendendo com a tabela de frete por região.

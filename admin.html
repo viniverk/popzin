@@ -92,12 +92,6 @@
   .sec-loja .grid2 .full{grid-column:1/-1}
   .sec-loja label.chk{display:flex!important;align-items:flex-start;gap:8px;font-weight:700;color:var(--texto)}
   .sec-loja label.chk input{width:18px!important;height:18px;margin-top:2px;flex:0 0 auto}
-  .caixa-me{display:grid;gap:10px;background:#eef7ff;border:1px solid #b9dcff;border-radius:14px;padding:14px}
-  .me-campos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-  .medidas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-  .etq{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
-  .etq .btn{padding:4px 8px;font-size:.78rem}
-  @media(max-width:640px){.me-campos,.medidas{grid-template-columns:1fr 1fr}}
   .caixa-combo{display:grid;gap:10px;background:#f3edff;border:1px solid #d9c9ff;border-radius:14px;padding:14px}
   .combo-campos{display:grid;grid-template-columns:2fr 1fr 1fr 2fr;gap:10px}
   .salvar-loja{position:sticky;bottom:10px;z-index:5;display:flex;justify-content:flex-end;padding-top:6px}
@@ -334,22 +328,8 @@
             <label class="full chk"><input type="checkbox" id="cRetAtiva" style="width:20px;height:20px"> 🏪 Permitir retirar pessoalmente (frete grátis)</label>
             <div class="full"><label>Onde e como retirar<input id="cRetLocal" maxlength="200" placeholder="Ex.: Itapoá/SC, bairro Centro — combinamos o horário pelo WhatsApp"></label></div>
           </div>
-          <div class="caixa-me">
-          <label class="chk"><input type="checkbox" id="cMeAtivo"> 🚚 Frete real pelo CEP (Melhor Envio)</label>
-          <div class="me-campos">
-            <label>CEP de onde sai<input id="cMeCep" inputmode="numeric" maxlength="9" placeholder="89000-000"></label>
-            <label>Pacote padrão: peso (g)<input id="cMePeso" type="number" min="1" step="1" placeholder="100"></label>
-            <label>Altura (cm)<input id="cMeAlt" type="number" min="1" step="0.5" placeholder="5"></label>
-            <label>Largura (cm)<input id="cMeLarg" type="number" min="1" step="0.5" placeholder="11"></label>
-            <label>Comprimento (cm)<input id="cMeComp" type="number" min="1" step="0.5" placeholder="16"></label>
-            <label>Dias a mais no prazo<input id="cMeDias" type="number" min="0" step="1" placeholder="1"></label>
-            <label>Acréscimo por envio (R$)<input id="cMeAcr" type="number" min="0" step="0.5" placeholder="0"></label>
-            <label>Só estes serviços (ids, opcional)<input id="cMeServ" placeholder="ex.: 1, 2, 17"></label>
-          </div>
-          <div class="ajuda">Com isso ligado, o cliente calcula o frete pelo CEP no carrinho e na página do produto, escolhe a transportadora e paga o valor real; no painel você gera e imprime a etiqueta de cada pedido. O pacote padrão vale para produtos sem peso e medidas próprios. "Dias a mais" cobre o tempo até postar. Frete grátis acima do valor configurado vale para a opção mais barata. Precisa dos segredos <b>ME_TOKEN</b> e <b>ME_REMETENTE</b> no Cloudflare; se o Melhor Envio sair do ar, a loja usa a tabela por região abaixo.</div>
-        </div>
-        <div>
-          <label style="margin-bottom:6px">Fretes por região (R$) <small style="font-weight:600;color:var(--suave)">— usada quando o Melhor Envio está desligado ou fora do ar</small></label>
+          <div>
+          <label style="margin-bottom:6px">Fretes por região (R$)</label>
           <div id="fretes" style="display:grid;gap:8px"></div>
           <button class="btn sec" id="btnAddFrete" style="margin-top:8px">+ região</button>
         </div>
@@ -538,13 +518,6 @@
       <label><input type="checkbox" id="pChav" checked> Aceita chaveiro</label>
       <label title="Produzido depois do pedido: não usa estoque e nunca aparece como esgotado"><input type="checkbox" id="pEnc"> 🛠️ Sob encomenda</label>
     </div>
-    <details class="med-envio" style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">📦 Peso e medidas para o frete <small style="font-weight:600;color:var(--suave)">(opcional — sem isso usa o pacote padrão da aba Loja)</small></summary>
-      <div class="medidas" style="margin-top:8px">
-        <label>Peso embalado (g)<input id="pEnvPeso" type="number" min="0" step="1"></label>
-        <label>Altura (cm)<input id="pEnvAlt" type="number" min="0" step="0.5"></label>
-        <label>Largura (cm)<input id="pEnvLarg" type="number" min="0" step="0.5"></label>
-        <label>Comprimento (cm)<input id="pEnvComp" type="number" min="0" step="0.5"></label>
-      </div></details>
     <div class="rodape-modal">
       <button type="button" class="btn perigo" id="btnExcluir">Excluir</button>
       <div style="display:flex;gap:8px">
@@ -1128,7 +1101,6 @@ function abrirModal(p){
   $("#pVendidos").value = p?.vendidos ?? 0; $("#pPromoQtd").value = p?.promoQtd || ""; $("#pPromoPreco").value = p?.promoPreco || ""; $("#pEmoji").value = p?.emoji || ""; $("#pCor").value = p?.cor || "#f1ebff";
   $("#pChav").checked = !p?.semChaveiro; $("#pNovo").checked = !!p?.novo; $("#pDestaque").checked = !!p?.destaque; $("#pFoto").value = ""; $("#pFotoUrl").value = p?.foto || ""; $("#pVideo").value = p?.video || ""; avaliarVideo();
   $("#pEnc").checked = !!p?.encomenda; $("#pPrazo").value = p?.prazo || ""; modoEncomenda();
-  { const e = p?.envio || {}; $("#pEnvPeso").value = e.peso || ""; $("#pEnvAlt").value = e.altura || ""; $("#pEnvLarg").value = e.largura || ""; $("#pEnvComp").value = e.comprimento || ""; }
   montarCores(p);
   $("#pFotosExtras").innerHTML = ""; (p?.fotos || []).forEach(u => linhaFotoExtra(u));
   atualizaPreview();
@@ -1264,7 +1236,6 @@ $("#formProduto").onsubmit = async e => {
       preco:+$("#pPreco").value||0, de:+$("#pDe").value||0, estoque:+$("#pEstoque").value||0, vendidos:+$("#pVendidos").value||0, promoQtd:Math.floor(+$("#pPromoQtd").value||0), promoPreco:+$("#pPromoPreco").value||0,
       emoji:$("#pEmoji").value.trim(), cor:$("#pCor").value, novo:$("#pNovo").checked, destaque:$("#pDestaque").checked, semChaveiro:!$("#pChav").checked,
       encomenda:$("#pEnc").checked, prazo:$("#pEnc").checked ? $("#pPrazo").value.trim() : "",
-      ...(+$("#pEnvPeso").value > 0 || +$("#pEnvAlt").value > 0 ? { envio: { peso: +$("#pEnvPeso").value || 0, altura: +$("#pEnvAlt").value || 0, largura: +$("#pEnvLarg").value || 0, comprimento: +$("#pEnvComp").value || 0 } } : { envio: undefined }),
       foto: editando?.foto || "", atualizado: Date.now()
     };
     const cores = lerCores();
@@ -1530,36 +1501,9 @@ function desenharVendas(){
       <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
-        ${p.origem==="site" && p.entrega !== "retirada" && ["pago","preparo","enviado"].includes(p.status) && (p.freteME || p.etiqueta) ? `<div class="etq">${p.etiqueta?.url
-            ? `<a class="btn sec" href="${esc(p.etiqueta.url)}" target="_blank" rel="noopener">🖨️ Etiqueta</a>${p.etiqueta.rastreio ? "" : `<button class="btn sec" data-etqrastreio="${p.id}" title="Buscar o código de rastreio no Melhor Envio">🔄 rastreio</button>`}`
-            : `<button class="btn" data-etiqueta="${p.id}" title="Compra e gera a etiqueta no Melhor Envio (debita o saldo da carteira)">🏷️ Gerar etiqueta${p.freteME?.preco ? ` · ${brl(p.freteME.preco)}` : ""}</button>`}
-            <small style="color:var(--suave)">${esc(p.freteME?.nome || p.etiqueta?.servico || "")}</small></div>` : ""}
         ${p.origem==="site" && p.entrega !== "retirada" && ["enviado","entregue"].includes(p.status) ? `<div style="margin-top:6px;display:flex;gap:4px"><input class="st" style="width:120px" placeholder="rastreio" value="${esc(p.rastreio||"")}" data-rastreio="${p.id}"><button class="btn sec" style="padding:4px 8px;font-size:.8rem" data-salvarrastreio="${p.id}">ok</button></div>` : ""}</td>
     </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">Nenhum pedido no período.</div>`);
 }
-/* etiqueta do Melhor Envio: o servidor compra (saldo da carteira), gera e devolve o link para imprimir */
-async function chamarEtiqueta(rota, id){
-  const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
-  if(!api) throw new Error("Servidor de pagamentos não configurado.");
-  const r = await fetch(`${api}${rota}`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:JSON.stringify({pedido:id})});
-  const j = await r.json().catch(() => ({}));
-  if(!r.ok) throw new Error(j.erro || "Não foi possível falar com o Melhor Envio.");
-  return j;
-}
-document.addEventListener("click", async e => {
-  const g = e.target.closest("[data-etiqueta]"), t = e.target.closest("[data-etqrastreio]");
-  if(!g && !t) return;
-  const id = (g || t).dataset[g ? "etiqueta" : "etqrastreio"], p = vendasCache?.pedidos?.find(x => x.id === id);
-  if(g && !confirm(`Gerar a etiqueta do pedido ${id.toUpperCase()}?\n\n${p?.freteME?.nome || "Frete"}${p?.freteME?.preco ? ` — cerca de ${brl(p.freteME.preco)}` : ""}\nO valor é descontado do saldo da sua carteira no Melhor Envio.`)) return;
-  const b = g || t; b.disabled = true; const txt = b.textContent; b.textContent = g ? "Gerando…" : "Buscando…";
-  try{
-    const et = await chamarEtiqueta(g ? "/etiqueta" : "/etiqueta/rastreio", id);
-    if(p){ p.etiqueta = et; if(et.rastreio && !p.rastreio) p.rastreio = et.rastreio; }
-    desenharVendas();
-    toast(et.aviso || (g ? (et.rastreio ? `Etiqueta pronta! Rastreio ${et.rastreio}` : "Etiqueta pronta! Clique em 🖨️ Etiqueta para imprimir.") : `Rastreio ${et.rastreio}`));
-    if(g && et.url) window.open(et.url, "_blank", "noopener");
-  }catch(err){ toast(err.message, true); b.disabled = false; b.textContent = txt; }
-});
 /* pede ao servidor para mandar o e-mail de status ao cliente (só pedidos do site) */
 async function avisarCliente(id){
   const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
@@ -1753,8 +1697,6 @@ function preencherLoja(){
   $("#cPix").value = Math.round((loja.descontoPix||0)*1000)/10; $("#cVip").value = loja.linkGrupoVip||""; $("#cInsta").value = loja.instagram||"";
   $("#cChav").value = loja.precoChaveiro ?? 1; $("#cPrazo").value = loja.prazoEncomenda || ""; montarBanners(loja.banners); { const m = ["mostrar","borrar","esconder"].includes(loja.modoPrecos) ? loja.modoPrecos : (loja.precosOcultos ? "esconder" : "mostrar");
     $({mostrar:"#cPrecosMostrar", borrar:"#cPrecosBorrar", esconder:"#cPrecosEsconder"}[m]).checked = true; } montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cLancLimite").checked = loja.lancLimite !== false;
-  { const f = loja.freteME || {}; $("#cMeAtivo").checked = !!f.ativo; $("#cMeCep").value = f.cepOrigem || ""; $("#cMePeso").value = f.peso || ""; $("#cMeAlt").value = f.altura || "";
-    $("#cMeLarg").value = f.largura || ""; $("#cMeComp").value = f.comprimento || ""; $("#cMeDias").value = f.diasExtras ?? ""; $("#cMeAcr").value = f.acrescimo || ""; $("#cMeServ").value = f.servicos || ""; }
   { const cb = loja.comboMini || {}, ts = tiposLoja();
     const sug = cb.tipo || (ts.find(t => /mini/i.test(t.nome + " " + t.id)) || {}).id || "";
     $("#cCbTipo").innerHTML = `<option value="">— escolha —</option>` + ts.map(t => `<option value="${esc(t.id)}">${esc(`${t.emoji||""} ${t.nome}`.trim())}</option>`).join("");
@@ -1856,8 +1798,6 @@ $("#btnSalvarLoja").onclick = async () => {
   loja = { ...loja, tipos: tiposDoFormulario(), loja:$("#cLoja").value.trim()||"PopZin", whatsapp:$("#cWhats").value.replace(/\D/g,""), freteGratisAcima:+$("#cFreteGratis").value||0,
            descontoPix:(+$("#cPix").value||0)/100, fretes, linkGrupoVip:$("#cVip").value.trim()||"#", instagram:$("#cInsta").value.trim()||"#",
            faixaTitulo:$("#cFaixaTitulo").value.trim(), faixaSub:$("#cFaixaSub").value.trim(), faixaOcultar:$("#cFaixaOcultar").checked, precoChaveiro:+$("#cChav").value||0, prazoEncomenda:$("#cPrazo").value.trim(), nomePix:$("#cNomePix").value.trim(), lancNome:$("#cLancNome").value.trim(), lancSelo:$("#cLancSelo").value.trim(), lancLimite:$("#cLancLimite").checked,
-      freteME: { ativo: $("#cMeAtivo").checked, cepOrigem: $("#cMeCep").value.replace(/\D/g,"").slice(0,8), peso: +$("#cMePeso").value || 0, altura: +$("#cMeAlt").value || 0,
-        largura: +$("#cMeLarg").value || 0, comprimento: +$("#cMeComp").value || 0, diasExtras: Math.max(0, Math.round(+$("#cMeDias").value || 0)), acrescimo: Math.max(0, +$("#cMeAcr").value || 0), servicos: $("#cMeServ").value.replace(/[^0-9, ]/g,"").trim() },
       comboMini: { ativo: $("#cCbAtivo").checked && !!$("#cCbTipo").value, tipo: $("#cCbTipo").value, pagos: Math.min(10, Math.max(1, +$("#cCbPagos").value || 4)), gratis: Math.min(5, Math.max(1, +$("#cCbGratis").value || 1)), nome: $("#cCbNome").value.trim() || "Combo Mini Pop" }, banners: lerBanners(), depoimentos: lerDepos(), precosOcultos: $("#cPrecosEsconder").checked, modoPrecos: document.querySelector('input[name="cPrecos"]:checked')?.value || "mostrar", sobre: $("#cSobre").value.trim(), retiradaAtiva: $("#cRetAtiva").checked, retiradaLocal: $("#cRetLocal").value.trim(), maxParcelas:+$("#cParc").value||6 };
   try{ await BD.salvarLoja(loja); toast(modoFB ? "Configurações salvas — já valem no site ✅" : "Configurações salvas ✅"); }
   catch(err){ toast(err.message, true); }
