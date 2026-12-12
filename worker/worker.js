@@ -364,7 +364,7 @@ async function cotacao(req, env) {
    (só o administrador lê). Quando chega a data do lançamento E a loja está com "Mostrar preços",
    o cron manda um e-mail para cada inscrito, no máximo ESPERA_POR_DIA por dia (padrão 80, por causa do
    limite de 100 e-mails/dia do plano grátis do Resend). */
-const LANCAMENTO = env => Date.parse(env.LANCAMENTO || "2026-12-18T00:00:00-03:00");
+const LANCAMENTO = env => Date.parse(env.LANCAMENTO || "2026-12-19T00:00:00-03:00");
 const idEspera = async email => "e" + hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-espera:" + email))).slice(0, 40);
 const docJ = obj => JSON.stringify({ fields: { json: { stringValue: JSON.stringify(obj) } } });
 async function entrarEspera(req, env) {

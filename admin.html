@@ -1397,7 +1397,7 @@ async function carregarEspera(){
   catch(e){ $("#esperaResumo").innerHTML = /403|permiss/i.test(e.message) ? "⚠️ Para ver a lista, publique as regras novas do Firestore (bloco <b>espera</b>)." : esc(e.message); $("#esperaLista").innerHTML = ""; return; }
   const av = espera.filter(x => x.avisado).length;
   $("#esperaResumo").innerHTML = espera.length
-    ? `<b>${espera.length}</b> inscrito(s) · ${av ? `<b>${av}</b> já avisado(s) por e-mail` : "o e-mail do lançamento sai sozinho no dia 18/12, quando a loja estiver com \"Mostrar preços\" (até 80 por dia)"}`
+    ? `<b>${espera.length}</b> inscrito(s) · ${av ? `<b>${av}</b> já avisado(s) por e-mail` : "o e-mail do lançamento sai sozinho no dia 19/12, quando a loja estiver com \"Mostrar preços\" (até 80 por dia)"}`
     : "Ninguém se inscreveu ainda. O formulário está na página de popzin.com.br.";
   $("#esperaLista").innerHTML = espera.length ? `<table><thead><tr><th>E-mail</th><th>Nome</th><th>WhatsApp</th><th>Quando</th><th>Avisado</th></tr></thead><tbody>${espera.map(x => `<tr>
       <td>${esc(x.email)}</td><td>${esc(x.nome || "—")}</td><td>${x.whatsapp ? `<a href="https://wa.me/55${esc(String(x.whatsapp).replace(/^55/,""))}" target="_blank" rel="noopener">${esc(x.whatsapp)}</a>` : "—"}</td>

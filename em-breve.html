@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PopZin — Aguarde o lançamento · 18/12</title>
-<meta name="description" content="PopZin — bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 18 de dezembro de 2026.">
+<title>PopZin — Aguarde o lançamento · 19/12</title>
+<meta name="description" content="PopZin — bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 19 de dezembro de 2026.">
 <meta name="theme-color" content="#05060f">
 <link rel="icon" type="image/png" href="/img/marca/favicon.png">
 <link rel="apple-touch-icon" href="/img/marca/icone-192.png">
-<meta property="og:title" content="PopZin — Aguarde o lançamento: 18/12">
-<meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 18 de dezembro.">
+<meta property="og:title" content="PopZin — Aguarde o lançamento: 19/12">
+<meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D. A loja abre dia 19 de dezembro.">
 <meta property="og:image" content="https://popzin.com.br/img/marca/og-popzin.jpg">
 <meta property="og:url" content="https://popzin.com.br/">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -88,7 +88,7 @@
   <div class="logo"><img src="/img/marca/logo-mascote.webp" alt="PopZin — Seu mundo em miniatura" width="600" height="660"></div>
   <div class="selo">Em breve</div>
   <h1>Aguarde o<span>lançamento!</span></h1>
-  <p class="data">A loja abre dia <b>18 de dezembro de 2026</b></p>
+  <p class="data">A loja abre dia <b>19 de dezembro de 2026</b></p>
   <div class="contador" role="timer" aria-live="off" aria-label="Contagem regressiva para o lançamento">
     <div><b id="cDias">--</b><small>dias</small></div>
     <div><b id="cHoras">--</b><small>horas</small></div>
@@ -120,7 +120,7 @@
 <script>
 /* Data e hora do lançamento (horário de Brasília). Ao chegar a hora, a página abre a loja sozinha.
    O mesmo horário está no começo do index.html — se mudar a data, mude nos dois. */
-const LANCAMENTO = new Date("2026-12-18T00:00:00-03:00").getTime();
+const LANCAMENTO = new Date("2026-12-19T00:00:00-03:00").getTime();
 
 /* a página é mostrada no endereço popzin.com.br (sem /em-breve.html) */
 if(location.pathname.endsWith("/em-breve.html")) history.replaceState(null, "", "/" + location.search);
@@ -148,7 +148,7 @@ document.getElementById("ano").textContent = new Date().getFullYear();
 { const f = document.getElementById("fEspera"), msg = document.getElementById("esperaMsg");
   const API = ((window.POPZIN_CHECKOUT || {}).api || "").replace(/\/+$/, "");
   const aviso = (t, ok) => { msg.className = "msg " + (ok ? "ok" : "erro"); msg.textContent = t; };
-  try{ if(localStorage.getItem("popzin_espera")) { aviso("✅ Você já está na lista! A gente te avisa no dia 18. 💜", true); } }catch(e){}
+  try{ if(localStorage.getItem("popzin_espera")) { aviso("✅ Você já está na lista! A gente te avisa no dia 19. 💜", true); } }catch(e){}
   f.onsubmit = async ev => {
     ev.preventDefault();
     const email = f.email.value.trim();
@@ -160,7 +160,7 @@ document.getElementById("ano").textContent = new Date().getFullYear();
         body: JSON.stringify({ email, nome: f.nome.value.trim(), whatsapp: f.whatsapp.value.trim(), site: f.site.value }) });
       const j = await r.json().catch(() => ({}));
       if(!r.ok) throw new Error(j.erro || "Não foi possível se inscrever agora.");
-      aviso(j.ja ? "✅ Esse e-mail já estava na lista! A gente te avisa no dia 18. 💜" : "🎉 Prontinho! Você vai receber um e-mail assim que a loja abrir.", true);
+      aviso(j.ja ? "✅ Esse e-mail já estava na lista! A gente te avisa no dia 19. 💜" : "🎉 Prontinho! Você vai receber um e-mail assim que a loja abrir.", true);
       try{ localStorage.setItem("popzin_espera", "1"); }catch(e){}
       f.reset();
     }catch(e){ aviso(e.message); }
@@ -177,7 +177,7 @@ document.getElementById("ano").textContent = new Date().getFullYear();
     const c = JSON.parse((await r.json()).fields.json.stringValue);
     const liga = (id, url) => { if(/^https:\/\//.test(url || "")){ const a = document.getElementById(id); a.href = url; a.hidden = false; } };
     liga("lVip", c.linkGrupoVip); liga("lInsta", c.instagram);
-    if(c.whatsapp) liga("lZap", `https://wa.me/${String(c.whatsapp).replace(/\D/g,"")}?text=${encodeURIComponent("Olá! Vi que a PopZin abre dia 18/12 e queria saber mais 😊")}`);
+    if(c.whatsapp) liga("lZap", `https://wa.me/${String(c.whatsapp).replace(/\D/g,"")}?text=${encodeURIComponent("Olá! Vi que a PopZin abre dia 19/12 e queria saber mais 😊")}`);
   }catch(e){}
 })();
 </script>
