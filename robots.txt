@@ -1,0 +1,7 @@
+# PopZin — o que o Google pode ler
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /pedido.html
+
+Sitemap: https://popzin.com.br/sitemap.xml

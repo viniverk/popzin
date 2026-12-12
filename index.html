@@ -10,7 +10,20 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PopZin — Seu mundo em miniatura</title>
-<meta name="description" content="PopZin — bichinhos articulados e colecionáveis impressos em 3D.">
+<meta name="description" content="Bichinhos articulados e colecionáveis impressos em 3D — animais, personagens, minis e chaveiros feitos à mão em Joinville/SC. Envio para todo o Brasil, Pix com desconto e cartão em até 6x.">
+<link rel="canonical" href="https://popzin.com.br/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:site_name" content="PopZin">
+<meta property="og:locale" content="pt_BR">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+ {"@type":"Store","@id":"https://popzin.com.br/#loja","name":"PopZin","alternateName":"PopZin — Seu mundo em miniatura","url":"https://popzin.com.br/",
+  "logo":"https://popzin.com.br/img/marca/icone-192.png","image":"https://popzin.com.br/img/marca/og-popzin.jpg",
+  "description":"Bichinhos articulados e colecionáveis impressos em 3D, feitos à mão.","address":{"@type":"PostalAddress","addressLocality":"Joinville","addressRegion":"SC","addressCountry":"BR"},
+  "areaServed":"BR","paymentAccepted":"Pix, cartão de crédito, cartão de débito","currenciesAccepted":"BRL"},
+ {"@type":"WebSite","@id":"https://popzin.com.br/#site","url":"https://popzin.com.br/","name":"PopZin","inLanguage":"pt-BR","publisher":{"@id":"https://popzin.com.br/#loja"}}
+]}
+</script>
 <meta name="theme-color" content="#0b1030">
 <link rel="icon" type="image/png" href="img/marca/favicon.png">
 <link rel="apple-touch-icon" href="img/marca/icone-192.png">
@@ -20,7 +33,7 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
 <meta property="og:image:height" content="630">
 <meta property="og:url" content="https://popzin.com.br/">
 <meta property="og:type" content="website">
-<meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D. Peça pelo WhatsApp!">
+<meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D, feitos à mão. Envio para todo o Brasil.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
@@ -991,6 +1004,33 @@ function descHTML(t){
   return out + (lista ? "</ul>" : "");
 }
 let ppAtual = null, ppCor = "", ppQtd = 1, ppGi = 0, tituloLoja = document.title, ppEmpurrou = false;
+/* SEO da página do produto: título, descrição, link canônico, prévia no WhatsApp e dados estruturados
+   (o Google lê isso ao abrir popzin.com.br/?p=ID, que está no sitemap) */
+const SEO_BASE = { desc: document.querySelector('meta[name="description"]')?.content || "", og: document.querySelector('meta[property="og:image"]')?.content || "" };
+function metaSet(sel, attr, valor){ let m = document.head.querySelector(sel);
+  if(!m){ m = document.createElement(sel.startsWith("link") ? "link" : "meta"); const [, k, v] = sel.match(/\[(\w+(?::\w+)?)="([^"]+)"\]/) || []; if(k) m.setAttribute(k, v); document.head.appendChild(m); }
+  m.setAttribute(attr, valor); }
+function seoProduto(p){
+  const site = "https://popzin.com.br", url = p ? `${site}/?p=${p.id}` : `${site}/`;
+  const foto = p ? (() => { const f = fotoDe(p, corInicial(p)) || ""; return f.startsWith("http") ? f : f ? `${site}/${f.replace(/^\/+/, "")}` : SEO_BASE.og; })() : SEO_BASE.og;
+  const desc = p ? (descPlana(p.descricao).replace(/\s+/g, " ").trim().slice(0, 155) || `${p.nome} — bichinho articulado impresso em 3D pela PopZin. Envio para todo o Brasil.`) : SEO_BASE.desc;
+  metaSet('meta[name="description"]', "content", desc);
+  metaSet('link[rel="canonical"]', "href", url);
+  metaSet('meta[property="og:url"]', "content", url);
+  metaSet('meta[property="og:title"]', "content", p ? `${p.nome} · PopZin` : tituloLoja);
+  metaSet('meta[property="og:description"]', "content", desc);
+  metaSet('meta[property="og:image"]', "content", foto);
+  metaSet('meta[property="og:type"]', "content", p ? "product" : "website");
+  document.getElementById("ldProduto")?.remove();
+  if(!p) return;
+  const esg = !p.encomenda && !(+p.estoque > 0);
+  const ld = { "@context": "https://schema.org", "@type": "Product", name: p.nome, image: [foto], description: desc, sku: `PZ-${p.id}`,
+    brand: { "@type": "Brand", name: "PopZin" }, category: (CONFIG.tipos || []).find(t => t.id === p.tipo)?.nome || undefined, url,
+    ...(modoPrecos() === "mostrar" && +p.preco > 0 ? { offers: { "@type": "Offer", url, priceCurrency: "BRL", price: (+p.preco).toFixed(2),
+      availability: esg ? "https://schema.org/OutOfStock" : p.encomenda ? "https://schema.org/PreOrder" : "https://schema.org/InStock",
+      itemCondition: "https://schema.org/NewCondition", seller: { "@id": `${site}/#loja` } } } : {}) };
+  const s = document.createElement("script"); s.type = "application/ld+json"; s.id = "ldProduto"; s.textContent = JSON.stringify(ld); document.head.appendChild(s);
+}
 function abrirProduto(id, semHistorico){
   const p = PRODUTOS.find(x => x.id === id); if(!p) return;
   ppAtual = p; ppCor = corInicial(p); ppQtd = 1; ppGi = 0; setTimeout(marcarBotoesMini, 0);
@@ -998,6 +1038,7 @@ function abrirProduto(id, semHistorico){
   $("#pagProd").classList.add("on"); $("#pagProd").setAttribute("aria-hidden","false"); document.body.classList.add("pp-aberta");
   window.scrollTo({top: 0});
   document.title = `${p.nome} · PopZin`;
+  seoProduto(p);
   if(!semHistorico){ history.pushState({p: id}, "", `?p=${id}`); ppEmpurrou = true; }
   registrar("visita", {produto: id});
 }
@@ -1006,7 +1047,7 @@ function fecharProduto(semHistorico){
   const voltarPara = ppAtual.id;
   ppAtual = null; $("#pagProd").classList.remove("on"); $("#pagProd").setAttribute("aria-hidden","true"); document.body.classList.remove("pp-aberta");
   requestAnimationFrame(() => document.querySelector(`.card[data-pid="${voltarPara}"]`)?.scrollIntoView({block:"center"}));
-  document.title = tituloLoja;
+  document.title = tituloLoja; seoProduto(null);
   if(!semHistorico) history.replaceState({}, "", location.pathname);
   ppEmpurrou = false;
 }
