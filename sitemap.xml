@@ -2,8 +2,247 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://popzin.com.br/</loc>
+    <lastmod>2026-12-08</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=1</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/bxZ1Xbm.jpg</image:loc><image:title>Polvo Articulado</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=2</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/4ml9Avx.jpg</image:loc><image:title>Mini Caranguejo</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=4</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/b92QX7F.jpg</image:loc><image:title>Pato Raivoso</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=5</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/xWEGzDx.jpg</image:loc><image:title>Super Man</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=6</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/UXr6Ijt.jpg</image:loc><image:title>Batman</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=7</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/0rgthLd.jpg</image:loc><image:title>Scorpion</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=8</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/Fwsp2mH.jpg</image:loc><image:title>Spider Man Urbano</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=9</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/OHAW1Q6.jpg</image:loc><image:title>Patolino</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=10</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/7ZRQzoo.jpg</image:loc><image:title>Super Mario Urbano</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=11</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/qIXf8W9.jpg</image:loc><image:title>Private Madagascar</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=12</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/OJvCTaF.jpg</image:loc><image:title>Brian O'Conner</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=15</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/cAyHKP2.jpg</image:loc><image:title>RoboCop</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=17</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/PbDtvQH.jpg</image:loc><image:title>Peixe Cúbico (Narval)</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=22</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/WvyXqKo.jpg</image:loc><image:title>Homer Simpson</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=23</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/AiWuX4A.jpg</image:loc><image:title>Porsche 959 - 1:18(24cm)</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=24</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/mRMKWwo.jpg</image:loc><image:title>Fusca 1300 - 1:18(24cm)</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=25</loc>
+    <lastmod>2026-11-30</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/Hlg8LdU.jpg</image:loc><image:title>Pelicano Rabugento</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=27</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/JeovKmG.jpg</image:loc><image:title>Godzilla Flexível</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=31</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/om1yJ10.jpg</image:loc><image:title>Stormtrooper</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=32</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/47xlPGC.jpg</image:loc><image:title>Mini Jesus</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=33</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/hFLGnxE.jpg</image:loc><image:title>Groku</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=34</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/h6vWLaK.jpg</image:loc><image:title>Coelho</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=35</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/YIShJIE.jpg</image:loc><image:title>Rex</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=36</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/0BPx3At.jpg</image:loc><image:title>Pata Clicável</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=37</loc>
+    <lastmod>2026-12-01</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/6TncZaF.jpg</image:loc><image:title>Dinossauro</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=38</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/tNw4YQW.png</image:loc><image:title>Pikáchu Coelho</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=39</loc>
+    <lastmod>2026-12-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/27fi2rx.jpg</image:loc><image:title>Yoshi</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=40</loc>
+    <lastmod>2026-12-04</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/GRQEleo.jpg</image:loc><image:title>Esquilo</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=41</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/P2ElaJB.jpg</image:loc><image:title>Touro</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=42</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/3Dhai8E.jpg</image:loc><image:title>Tucano</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=43</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/6wEtCRZ.jpg</image:loc><image:title>Crocodilo Crochê</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=44</loc>
+    <lastmod>2026-12-05</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/Fblc7bz.jpg</image:loc><image:title>Baiacú</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=45</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/IUJHlSY.jpg</image:loc><image:title>Cavalo Marinho</image:title></image:image>
+  </url>
+  <url>
+    <loc>https://popzin.com.br/?p=46</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+    <image:image><image:loc>https://i.imgur.com/pHIiW2f.jpg</image:loc><image:title>Jesus Crochê</image:title></image:image>
   </url>
   <url>
     <loc>https://popzin.com.br/termos.html</loc>
