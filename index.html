@@ -373,6 +373,16 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%) translateY(-120px);background:var(--texto);color:#fff;padding:11px 18px;border-radius:16px;font-weight:700;transition:.25s;z-index:1000;width:max-content;max-width:min(520px,calc(100% - 24px));text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25)}
   .toast.on{transform:translateX(-50%) translateY(0)}
   .toast.alerta{background:#c62828}
+  .pp-frete{display:grid;gap:8px;border:1px solid var(--borda);border-radius:14px;padding:12px}
+  .pp-frete .fc-linha{display:flex;gap:8px}
+  .pp-frete input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--borda);border-radius:10px;font:inherit}
+  .pp-frete .btn{width:auto;padding:10px 16px}
+  .fc-res{display:grid;gap:6px}
+  .fc-op{display:flex;justify-content:space-between;gap:10px;font-size:.9rem;background:var(--fundo);border-radius:10px;padding:8px 10px}
+  .fc-op small{color:var(--suave)}
+  .fc-dica{font-size:.82rem;color:var(--suave)}
+  .fc-erro{font-size:.85rem;color:#c62828;font-weight:700}
+  .fc-nao-sei{font-size:.78rem;color:var(--suave)}
   .estoque-info{font-size:.82rem;font-weight:800;color:#2e9e5b}
   .estoque-info.pouco{color:#c25700}
   .ultimas{position:absolute;left:8px;bottom:8px;background:#c25700;color:#fff;font-size:.68rem;font-weight:800;border-radius:99px;padding:3px 8px;z-index:2;pointer-events:none}
@@ -1039,6 +1049,10 @@ function desenharProduto(){
           ${ehMini(p) ? `<div class="pp-acoes"><button type="button" class="btn" id="ppAddMini">+ Escolher para o ${escH(comboCfgC().nome)} 🎁</button><button type="button" class="btn sec" id="ppAdd">Comprar só este 🛒</button></div>` : `<div class="pp-acoes"><button type="button" class="btn" id="ppAdd">Adicionar 🛒</button><button type="button" class="btn sec" id="ppComprar">Comprar agora ⚡</button></div>`}
           ${p.encomenda ? "" : (() => { const est = coresDe(p).length ? estoqueCor(corDe(p, ppCor)) : +p.estoque || 0, cor = coresDe(p).length ? corDe(p, ppCor) : null;
             return `<div class="estoque-info ${est <= 5 ? "pouco" : ""}">📦 ${est} ${est === 1 ? "disponível" : "disponíveis"}${cor ? ` na cor ${escH(cor.nome)}` : ""}${est <= 5 ? " — corre!" : ""}</div>`; })()}`}
+        ${!esg && !semPrecos() ? `<div class="pp-frete"><b>🚚 Calcular o frete</b>
+          <div class="fc-linha"><input id="ppCep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="Seu CEP" value="${escH(cepSalvo())}"><button type="button" class="btn sec" id="ppCepOk">Calcular</button></div>
+          <div id="ppFreteRes" class="fc-res" aria-live="polite"></div>
+          <a class="fc-nao-sei" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a></div>` : ""}
         <div class="pp-compart">
           <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olha esse ${p.nome} da PopZin 😍 ${link}`)}">💬 Enviar no WhatsApp</a>
           <button type="button" class="btn sec" id="ppCopiar">🔗 Copiar link</button>
@@ -1065,6 +1079,7 @@ $("#pagProd").addEventListener("click", async e => {
     if(e.target.id === "ppComprar"){ fecharProduto(); abrir(true); setTimeout(() => $("#pagarPix")?.click(), 250); }
     else { toast(`🛒 ${n}× ${p.nome} no carrinho`); abrir(true); }
     return; }
+  if(e.target.id === "ppCepOk"){ freteProduto(p); return; }
   if(e.target.id === "ppCopiar"){ const l = `${location.origin}${location.pathname}?p=${p.id}`;
     try{ if(navigator.share && matchMedia("(hover:none)").matches) await navigator.share({title: p.nome, url: l}); else { await navigator.clipboard.writeText(l); toast("Link copiado 🔗"); } }catch(err){} }
 });
@@ -1266,6 +1281,30 @@ iniciar();
 const CK = window.POPZIN_CHECKOUT || {};
 const API = (CK.api || "").replace(/\/+$/, "");
 function temCheckout(){ return !!API; }
+/* ---------- frete pelo CEP na página do produto: descobre o estado pelo CEP (faixas dos Correios, sem consultar nada)
+   e usa a tabela de fretes por região da aba Loja */
+const FAIXAS_CEP = [[1000,19999,"SP"],[20000,28999,"RJ"],[29000,29999,"ES"],[30000,39999,"MG"],[40000,48999,"BA"],[49000,49999,"SE"],[50000,56999,"PE"],[57000,57999,"AL"],
+  [58000,58999,"PB"],[59000,59999,"RN"],[60000,63999,"CE"],[64000,64999,"PI"],[65000,65999,"MA"],[66000,68899,"PA"],[68900,68999,"AP"],[69000,69299,"AM"],[69300,69399,"RR"],
+  [69400,69899,"AM"],[69900,69999,"AC"],[70000,72799,"DF"],[72800,72999,"GO"],[73000,73699,"DF"],[73700,76799,"GO"],[76800,76999,"RO"],[77000,77999,"TO"],[78000,78899,"MT"],
+  [79000,79999,"MS"],[80000,87999,"PR"],[88000,89999,"SC"],[90000,99999,"RS"]];
+const ufPorCep = cep => { const n = +String(cep).replace(/\D/g,"").slice(0,5); const f = FAIXAS_CEP.find(([a,b]) => n >= a && n <= b); return f ? f[2] : ""; };
+const cepSalvo = () => { const c = String(ler("popzin_cep", "") || ckDados().cep || "").replace(/\D/g,""); return c.length === 8 ? c.replace(/(\d{5})(\d{3})/, "$1-$2") : ""; };
+function freteProduto(p){
+  const inp = $("#ppCep"), res = $("#ppFreteRes"); if(!inp || !res) return;
+  const cep = inp.value.replace(/\D/g,""), uf = cep.length === 8 ? ufPorCep(cep) : "";
+  if(!uf){ res.innerHTML = `<span class="fc-erro">Digite um CEP válido, com 8 números.</span>`; inp.focus(); return; }
+  salvar("popzin_cep", cep); inp.value = cep.replace(/(\d{5})(\d{3})/, "$1-$2");
+  const reg = regiaoPorUF(uf), valor = +CONFIG.fretes?.[reg] || 0, meta = +CONFIG.freteGratisAcima || 0;
+  const noCarrinho = itensCarrinho().reduce((s,i) => s + i.valor, 0), comEste = noCarrinho + (+p.preco || 0), falta = meta ? Math.max(0, meta - comEste) : Infinity;
+  const linhas = [];
+  linhas.push(`<div class="fc-op"><span>🚚 Entrega para <b>${uf}</b> <small>(${escH(reg || "")})</small></span><b class="v-preco">${valor ? brl(valor) : "Grátis"}</b></div>`);
+  if(valor && meta) linhas.push(`<div class="fc-dica">${falta <= 0 ? `🎉 Com este produto${noCarrinho ? " e o seu carrinho" : ""} o frete sai <b>grátis</b>!` : `Frete grátis acima de <b class="v-preco">${brl(meta)}</b> — faltam <b class="v-preco">${brl(falta)}</b>${noCarrinho ? " contando o seu carrinho" : ""}.`}</div>`);
+  if(retiradaOn()) linhas.push(`<div class="fc-op"><span>🏪 Retirar pessoalmente${CONFIG.retiradaLocal ? ` <small>(${escH(String(CONFIG.retiradaLocal).split(/[,.\n]/)[0])})</small>` : ""}</span><b>Grátis</b></div>`);
+  if(p.encomenda && prazoDe(p)) linhas.push(`<div class="fc-dica">🛠️ Sob encomenda: produção em ${escH(prazoDe(p))} antes do envio.</div>`);
+  res.innerHTML = linhas.join("");
+}
+document.addEventListener("keydown", e => { if(e.target.id === "ppCep" && e.key === "Enter" && ppAtual){ e.preventDefault(); freteProduto(ppAtual); } });
+document.addEventListener("input", e => { if(e.target.id === "ppCep" && ppAtual && e.target.value.replace(/\D/g,"").length === 8) freteProduto(ppAtual); });
 const UF_NNE = ["AC","AP","AM","PA","RO","RR","TO","AL","BA","CE","MA","PB","PE","PI","RN","SE"];
 const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
 function regiaoPorUF(uf){
