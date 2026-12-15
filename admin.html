@@ -97,6 +97,9 @@
   .salvar-loja{position:sticky;bottom:10px;z-index:5;display:flex;justify-content:flex-end;padding-top:6px}
   .salvar-loja .btn{box-shadow:0 8px 24px rgba(123,47,247,.35)}
   @media(max-width:640px){.sec-loja .grid2{grid-template-columns:1fr}.combo-campos{grid-template-columns:1fr 1fr}}
+  .tc-ativa{display:flex!important;align-items:center;gap:4px;font-size:.8rem;font-weight:700;margin:0;color:var(--texto);white-space:nowrap}
+  .tc-ativa input{width:auto!important;margin:0}
+  .tc-linha.tc-off input:not([type=checkbox]){opacity:.5;text-decoration:line-through}
   .depo-campos{display:grid;grid-template-columns:90px 1fr;gap:10px}
   .depo-campos textarea{min-height:70px}
   .d-prev{border-radius:10px;background:#f1edfb center/cover no-repeat;min-height:90px;display:grid;place-items:center;font-size:1.6rem}
@@ -429,14 +432,15 @@
     <h3>🏷️ Tipos e coleções</h3>
     <div>
       <label style="margin-bottom:4px">Tipos (viram as abas da loja)</label>
-      <div class="ajuda" style="margin-bottom:8px">Use ▲ ▼ para mudar a ordem das abas na loja (de cima para baixo = da esquerda para a direita). Renomeie, troque o emoji ou remova. Um tipo com produtos só pode ser removido escolhendo para onde eles vão.</div>
+      <div class="ajuda" style="margin-bottom:8px">Use ▲ ▼ para mudar a ordem das abas na loja (de cima para baixo = da esquerda para a direita). Renomeie, troque o emoji ou remova. <b>Desmarque "Ativa"</b> para tirar a aba do site sem apagar nada — os produtos dela também somem da loja até você ativar de novo. Um tipo com produtos só pode ser removido escolhendo para onde eles vão.</div>
       <div id="tcTipos" style="display:grid;gap:8px"></div>
       <button class="btn sec" type="button" id="tcAddTipo" style="margin-top:8px">+ novo tipo</button>
     </div>
     <div>
       <label style="margin-bottom:4px">Coleções</label>
-      <div class="ajuda" style="margin-bottom:8px">Renomear muda em todos os produtos da coleção. Dar o nome de outra coleção junta as duas. Remover deixa os produtos sem coleção.</div>
+      <div class="ajuda" style="margin-bottom:8px">Crie coleções novas aqui e depois escolha a coleção no cadastro do produto. Renomear muda em todos os produtos da coleção. Dar o nome de outra coleção junta as duas. Remover deixa os produtos sem coleção.</div>
       <div id="tcCols" style="display:grid;gap:8px"></div>
+      <button class="btn sec" type="button" id="tcAddCol" style="margin-top:8px">+ nova coleção</button>
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       <button class="btn sec" type="button" id="tcCancelar">Cancelar</button>
@@ -965,7 +969,7 @@ $("#tQuadro").onclick = async e => {
 /* ---------- produtos ---------- */
 /* ordenação (clique no título da coluna) e filtros de tipo, coleção e estoque */
 let ordem = (() => { try{ return JSON.parse(localStorage.getItem("popzin_adm_ordem")) || {col:"", dir:1}; }catch(e){ return {col:"", dir:1}; } })();
-const nomeTipo = p => tiposLoja().find(t => t.id === p.tipo)?.nome || p.tipo || "";
+const nomeTipo = p => { const t = tiposLoja().find(t => t.id === p.tipo); return t ? t.nome + (t.ativo === false ? " (categoria desativada)" : "") : p.tipo || ""; };
 const estoqueNum = p => p.encomenda ? Infinity : (+p.estoque || 0);   // "sob encomenda" fica depois de todos no crescente
 /* preço de custo: fica na coleção "custos" (só admin lê), nunca no produto, que é público */
 let custos = {}, custosOk = true;
@@ -1029,7 +1033,7 @@ function renderTabela(){
     <tr class="${p.ativo === false ? "inativo" : ""}">
       <td>${p.foto ? `<img class="thumb" src="${esc(p.foto)}?v=${p.atualizado||""}" alt="">` : `<div class="thumb" style="background:${esc(p.cor||'#f5eee9')}">${esc(p.emoji||"🐾")}</div>`}</td>
       <td><b>${esc(p.nome)}</b><small class="tipo-mob" style="display:none;color:var(--suave)">${(t => t ? `${esc(t.emoji||"")} ${esc(t.nome)}` : esc(p.tipo||""))(tiposLoja().find(t => t.id === p.tipo))}</small><br>${p.novo?'<span class="pill" style="background:#3b0f8c">🚀 LANÇAMENTO</span>':''}${p.destaque?'<span class="pill" style="background:var(--cor)">DESTAQUE</span>':''}${p.ativo===false?'<span class="pill" style="background:#6b6478">🙈 FORA DO SITE</span>':''}${p.encomenda?'<span class="pill" style="background:#ff8a00">SOB ENCOMENDA</span>':!+p.estoque?'<span class="pill esg">ESGOTADO</span>':''}</td>
-      <td class="col-tipo">${(t => t ? `${esc(t.emoji||"")} ${esc(t.nome)}` : esc(p.tipo||"—"))(tiposLoja().find(t => t.id === p.tipo))}</td>
+      <td class="col-tipo">${(t => t ? `${esc(t.emoji||"")} ${esc(t.nome)}${t.ativo === false ? ` <small style="color:#c62828">(desativada)</small>` : ""}` : esc(p.tipo||"—"))(tiposLoja().find(t => t.id === p.tipo))}</td>
       <td class="col-colecao">${esc(p.colecao||"")}</td>
       <td class="col-custo">${custoDe(p.id) ? `${brl(custoDe(p.id))}${margemHTML(custoDe(p.id), +p.preco)}` : `<small style="color:var(--suave)">—</small>`}</td>
       <td>${brl(p.preco)}${+p.de?`<br><s style="color:var(--suave);font-size:.8rem">${brl(p.de)}</s>`:""}</td>
@@ -1595,7 +1599,7 @@ $("#btnCriarTipo").onclick = async () => {
   b.disabled = false;
 };
 function montarSelColecao(atual){
-  const cols = [...new Set(produtos.map(p => p.colecao).filter(Boolean))].sort((x,y) => x.localeCompare(y,"pt-BR"));
+  const cols = listaColecoes();
   if(atual && !cols.includes(atual)) cols.push(atual);
   $("#pColecaoSel").innerHTML = `<option value="">— sem coleção —</option>` + cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="${NOVO}">➕ Criar nova coleção…</option>`;
   $("#pColecaoSel").value = atual || ""; $("#pColecao").value = ""; $("#pColecao").classList.add("oculto");
@@ -1613,7 +1617,7 @@ const tiposDoFormulario = () => tiposLoja();
 
 /* quadro "Tipos e coleções": rascunho editado na tela e salvo de uma vez */
 let tcTipos = [], tcCols = [];
-const listaColecoes = () => [...new Set(produtos.map(p => p.colecao).filter(Boolean))].sort((x,y) => x.localeCompare(y,"pt-BR"));
+const listaColecoes = () => [...new Set([...produtos.map(p => p.colecao), ...(Array.isArray(loja.colecoes) ? loja.colecoes : [])].map(c => String(c || "").trim()).filter(Boolean))].sort((x,y) => x.localeCompare(y,"pt-BR"));
 function abrirTC(){
   tcTipos = tiposLoja().map(t => ({...t, orig:t.id, para:""}));
   tcCols = listaColecoes().map(c => ({orig:c, nome:c, del:false}));
@@ -1624,9 +1628,10 @@ function desenharTC(){
   $("#tcTipos").innerHTML = tcTipos.map((t,i) => {
     const n = t.orig ? produtos.filter(p => p.tipo === t.orig).length : 0;
     if(t.del) return `<div class="fretes-linha" style="grid-template-columns:1fr auto;opacity:.75"><small style="align-self:center">🗑️ <s>${esc(t.emoji)} ${esc(t.nome)}</s>${n ? ` — ${n} produto(s) vão para <select data-tpara="${i}" style="padding:4px;width:auto;display:inline-block">${vivos.filter(v => v.orig).map(v => `<option value="${esc(v.orig)}" ${t.para===v.orig?"selected":""}>${esc(v.emoji)} ${esc(v.nome)}</option>`).join("")}</select>` : ""}</small><button class="btn sec" type="button" data-tvolta="${i}">Desfazer</button></div>`;
-    return `<div class="fretes-linha" style="grid-template-columns:58px 1fr 92px 76px 40px">
+    return `<div class="fretes-linha tc-linha${t.ativo === false ? " tc-off" : ""}" style="grid-template-columns:58px 1fr 70px 92px 76px 40px">
       <input data-temoji="${i}" value="${esc(t.emoji||"")}" maxlength="4" style="text-align:center" aria-label="Emoji">
       <input data-tnome="${i}" value="${esc(t.nome)}" placeholder="Nome do tipo" aria-label="Nome do tipo">
+      <label class="tc-ativa" title="Desmarque para esconder a aba e os produtos dela do site"><input type="checkbox" data-tativo="${i}" ${t.ativo === false ? "" : "checked"}> Ativa</label>
       <small style="align-self:center;color:var(--suave)">${n} produto(s)</small>
       <div style="display:flex;gap:4px"><button class="btn sec" type="button" data-tsobe="${i}" title="Mover para a esquerda na loja" aria-label="Subir" style="padding:6px 10px" ${i===0?"disabled":""}>▲</button><button class="btn sec" type="button" data-tdesce="${i}" title="Mover para a direita na loja" aria-label="Descer" style="padding:6px 10px" ${i===tcTipos.length-1?"disabled":""}>▼</button></div>
       <button class="btn sec" type="button" data-tdel="${i}" title="Remover">✕</button></div>`; }).join("");
@@ -1634,14 +1639,15 @@ function desenharTC(){
     const n = produtos.filter(p => p.colecao === c.orig).length;
     return c.del
       ? `<div class="fretes-linha" style="grid-template-columns:1fr auto;opacity:.75"><small style="align-self:center">🗑️ <s>${esc(c.orig)}</s> — ${n} produto(s) ficam sem coleção</small><button class="btn sec" type="button" data-cvolta="${i}">Desfazer</button></div>`
-      : `<div class="fretes-linha" style="grid-template-columns:1fr 92px 40px"><input data-cnome="${i}" value="${esc(c.nome)}" aria-label="Nome da coleção"><small style="align-self:center;color:var(--suave)">${n} produto(s)</small><button class="btn sec" type="button" data-cdel="${i}" title="Remover">✕</button></div>`; }).join("")
-    : `<div class="ajuda">Nenhuma coleção ainda. Crie ao cadastrar um produto (“➕ Criar nova coleção…”).</div>`;
+      : `<div class="fretes-linha" style="grid-template-columns:1fr 92px 40px"><input data-cnome="${i}" value="${esc(c.nome)}" placeholder="Nome da nova coleção" aria-label="Nome da coleção"><small style="align-self:center;color:var(--suave)">${c.orig ? `${n} produto(s)` : "nova"}</small><button class="btn sec" type="button" data-cdel="${i}" title="Remover">✕</button></div>`; }).join("")
+    : `<div class="ajuda">Nenhuma coleção ainda. Clique em “+ nova coleção”.</div>`;
 }
 function lerTC(){
   document.querySelectorAll("[data-tnome]").forEach(el => tcTipos[+el.dataset.tnome].nome = el.value);
   document.querySelectorAll("[data-temoji]").forEach(el => tcTipos[+el.dataset.temoji].emoji = el.value);
   document.querySelectorAll("[data-tpara]").forEach(el => tcTipos[+el.dataset.tpara].para = el.value);
   document.querySelectorAll("[data-cnome]").forEach(el => tcCols[+el.dataset.cnome].nome = el.value);
+  document.querySelectorAll("[data-tativo]").forEach(el => tcTipos[+el.dataset.tativo].ativo = el.checked);
 }
 $("#modalTC").addEventListener("click", e => {
   const b = e.target.closest("button"); if(!b) return;
@@ -1654,10 +1660,12 @@ $("#modalTC").addEventListener("click", e => {
     if(j >= 0 && j < tcTipos.length){ [tcTipos[i], tcTipos[j]] = [tcTipos[j], tcTipos[i]]; desenharTC(); document.querySelector(`[data-${b.dataset.tsobe !== undefined ? "tsobe" : "tdesce"}="${j}"]`)?.focus(); }
     return; }
   if(b.dataset.tvolta !== undefined){ lerTC(); tcTipos[+b.dataset.tvolta].del = false; desenharTC(); }
-  if(b.dataset.cdel !== undefined){ lerTC(); tcCols[+b.dataset.cdel].del = true; desenharTC(); }
+  if(b.dataset.cdel !== undefined){ lerTC(); const c = tcCols[+b.dataset.cdel]; if(!c.orig) tcCols.splice(+b.dataset.cdel, 1); else c.del = true; desenharTC(); }
   if(b.dataset.cvolta !== undefined){ lerTC(); tcCols[+b.dataset.cvolta].del = false; desenharTC(); }
 });
 $("#tcAddTipo").onclick = () => { lerTC(); tcTipos.push({id:"", orig:"", nome:"", emoji:"✨"}); desenharTC(); document.querySelector(`[data-tnome="${tcTipos.length-1}"]`)?.focus(); };
+$("#tcAddCol").onclick = () => { lerTC(); tcCols.push({orig:"", nome:"", del:false}); desenharTC(); document.querySelector(`[data-cnome="${tcCols.length-1}"]`)?.focus(); };
+$("#modalTC").addEventListener("change", e => { const c = e.target.closest("[data-tativo]"); if(c) c.closest(".tc-linha")?.classList.toggle("tc-off", !c.checked); });
 $("#tcCancelar").onclick = () => $("#modalTC").classList.add("oculto");
 
 $("#tcSalvar").onclick = async () => {
@@ -1667,15 +1675,18 @@ $("#tcSalvar").onclick = async () => {
   // tipos novos ganham id a partir do nome
   const ids = new Set(vivos.filter(t => t.orig).map(t => t.orig));
   vivos.filter(t => !t.orig).forEach(t => { let id = slug(t.nome) || "tipo", k = 2, base = id; while(ids.has(id)) id = `${base}-${k++}`; ids.add(id); t.id = id; t.para = ""; });
-  const novosTipos = vivos.map(t => ({id: t.orig || t.id, nome: t.nome.trim(), emoji: (t.emoji||"").trim() || "✨"}));
+  const novosTipos = vivos.map(t => ({id: t.orig || t.id, nome: t.nome.trim(), emoji: (t.emoji||"").trim() || "✨", ...(t.ativo === false ? {ativo: false} : {})}));
+  if(!novosTipos.some(t => t.ativo !== false)) return toast("Deixe pelo menos uma categoria ativa.", true);
+  // coleções: as que ficaram (inclusive as novas, ainda sem produtos) vão para a lista da loja
+  const colsVivas = [...new Set(tcCols.filter(c => !c.del).map(c => c.nome.trim()).filter(Boolean))].sort((x,y) => x.localeCompare(y,"pt-BR"));
   // produtos que mudam: tipo removido → destino; coleção renomeada/removida
   const mapaTipo = Object.fromEntries(tcTipos.filter(t => t.del && t.orig).map(t => [t.orig, t.para || novosTipos[0].id]));
-  const mapaCol = Object.fromEntries(tcCols.map(c => [c.orig, c.del ? "" : c.nome.trim()]).filter(([o,n]) => o !== n));
+  const mapaCol = Object.fromEntries(tcCols.filter(c => c.orig).map(c => [c.orig, c.del ? "" : c.nome.trim()]).filter(([o,n]) => o !== n));
   const mudar = produtos.filter(p => mapaTipo[p.tipo] || (p.colecao && p.colecao in mapaCol))
     .map(p => ({...p, ...(mapaTipo[p.tipo] ? {tipo: mapaTipo[p.tipo]} : {}), ...(p.colecao in mapaCol ? {colecao: mapaCol[p.colecao]} : {}), atualizado: Date.now()}));
   const b = $("#tcSalvar"); b.disabled = true; b.textContent = "Salvando...";
   try{
-    loja = {...loja, tipos: novosTipos};
+    loja = {...loja, tipos: novosTipos, colecoes: colsVivas};
     await BD.salvarLoja(loja);
     if(mudar.length) await BD.salvarVarios(mudar);
     produtos = await BD.lerProdutos();

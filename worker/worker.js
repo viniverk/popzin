@@ -212,6 +212,8 @@ async function registrarUsoLanc(env, dados) {
 
 /* Combo Mini Pop (aba Loja → comboMini): o cliente escolhe N minis pagos + 1 de brinde, todos do tipo configurado,
    pode repetir. Paga os N mais caros dos escolhidos (o mais barato sai de brinde; com preços iguais, tanto faz). */
+/* categoria (tipo) desligada na aba Loja → os produtos dela saem do site e não podem ser comprados */
+const tipoDesligado = (cfg, p) => (Array.isArray(cfg.tipos) ? cfg.tipos : []).some(t => t && t.id === p.tipo && t.ativo === false);
 const comboCfg = cfg => { const c = cfg.comboMini || {};
   return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: so(c.nome, 40) || "Combo Mini Pop" }; };
 
@@ -242,7 +244,7 @@ function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado =
     if (q < 1 || q > 50) throw erroPublico("Quantidade inválida.");
     const p = produtos.find(x => +x.id === +it.id);
     if (!p) throw erroPublico("Um produto do carrinho não existe mais. Atualize a página.");
-    if (p.ativo === false) throw erroPublico(`${p.nome} não está mais disponível. Atualize a página.`);
+    if (p.ativo === false || tipoDesligado(cfg, p)) throw erroPublico(`${p.nome} não está mais disponível. Atualize a página.`);
     const total = porProduto[+p.id];
     const enc = !!p.encomenda;                                   // sob encomenda: produzido depois do pedido, sem estoque
     if (!enc && total > (+p.estoque || 0)) throw erroPublico(`Estoque insuficiente de ${p.nome} (disponível: ${+p.estoque || 0}).`);
@@ -277,7 +279,7 @@ function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado =
     if (new Set(idsPagos).size !== idsPagos.length) throw erroPublico(`No ${cc.nome} os ${cc.pagos} minis pagos têm que ser diferentes (só o brinde pode repetir). Atualize a página.`);
     const comps = cb.itens.map((c, k) => {
       const p = produtos.find(x => +x.id === +c.id);
-      if (!p || p.ativo === false) throw erroPublico("Um mini do combo não está mais disponível. Atualize a página.");
+      if (!p || p.ativo === false || tipoDesligado(cfg, p)) throw erroPublico("Um mini do combo não está mais disponível. Atualize a página.");
       if (String(p.tipo || "") !== cc.tipo) throw erroPublico(`${p.nome} não faz parte do ${cc.nome}.`);
       const enc = !!p.encomenda;
       if (!enc && porProduto[+p.id] > (+p.estoque || 0)) throw erroPublico(`Estoque insuficiente de ${p.nome} (disponível: ${+p.estoque || 0}).`);
