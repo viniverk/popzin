@@ -284,11 +284,13 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   /* carrinho */
   .veu{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:.2s;z-index:40}
   .veu.aberto{opacity:1;pointer-events:auto}
-  .gaveta{position:fixed;top:0;right:0;height:100%;width:min(420px,100%);background:#fff;z-index:50;transform:translateX(100%);transition:.25s;display:flex;flex-direction:column}
+  .gaveta{position:fixed;top:0;right:0;height:100%;width:min(420px,100%);background:#fff;z-index:50;transform:translateX(100%);transition:.25s;display:flex;flex-direction:column;overflow-y:auto;overscroll-behavior:contain}
   .gaveta.aberto{transform:none}
-  .g-topo{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid var(--borda)}
+  .g-topo{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid var(--borda);position:sticky;top:0;background:#fff;z-index:2}
   .g-topo h3{font-size:1.4rem}
-  .g-itens{flex:1;overflow:auto;padding:12px 18px}
+  /* a gaveta inteira rola (itens + resumo); antes só a lista rolava e, com a tela baixa, sobrava 1 linha para os produtos */
+  .g-itens{flex:0 0 auto;padding:12px 18px}
+  .g-rodape{flex:0 0 auto}
   .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--borda)}
   .item .mini{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;flex-shrink:0}
   .item .txt{flex:1;font-size:.9rem}
