@@ -1142,7 +1142,7 @@ function desenharProduto(){
           <div id="ppFreteRes" class="fc-res" aria-live="polite"></div>
           <a class="fc-nao-sei" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a></details>` : ""}
         <div class="pp-compart">
-          <a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Olha esse ${p.nome} da PopZin 😍 ${link}`)}">💬 Enviar no WhatsApp</a>
+          <a class="btn sec" target="_blank" rel="noopener" href="${wa(`Olá! Tenho interesse neste produto: ${p.nome}\n${link}`)}">💬 Enviar no WhatsApp</a>
           <button type="button" class="btn sec" id="ppCopiar">🔗 Copiar link</button>
         </div>
         ${p.descricao ? `<div class="pp-desc pp-desc-info"><h2>Sobre o produto</h2>${descHTML(p.descricao)}</div>` : ""}
