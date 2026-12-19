@@ -1340,7 +1340,7 @@ async function fsConsulta(colecao, desde){
   return (await r.json()).filter(x => x.document).map(({document:d}) => {
     let json = {}; try{ json = JSON.parse(d.fields.json?.stringValue || "{}"); }catch(e){}
     return {...json, id:d.name.split("/").pop(), criado:new Date(d.fields.criado?.timestampValue || d.createTime),
-            tipo:d.fields.tipo?.stringValue, status:d.fields.status?.stringValue || "novo"};
+            tipo:d.fields.tipo?.stringValue, status:d.fields.status?.stringValue || "novo", token:d.fields.token?.stringValue || ""};
   });
 }
 /* ---------- aviso de pedido pago (som + notificação + título da aba) ---------- */
@@ -1516,8 +1516,31 @@ function desenharVendas(){
       <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
+        ${telZap(c.telefone) ? `<div style="margin-top:6px"><a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(resumoPedido(p))}" title="Abre o seu WhatsApp com o resumo pronto para enviar">📤 Enviar resumo</a></div>` : ""}
         ${p.origem==="site" && p.entrega !== "retirada" && ["enviado","entregue"].includes(p.status) ? `<div style="margin-top:6px;display:flex;gap:4px"><input class="st" style="width:120px" placeholder="rastreio" value="${esc(p.rastreio||"")}" data-rastreio="${p.id}"><button class="btn sec" style="padding:4px 8px;font-size:.8rem" data-salvarrastreio="${p.id}">ok</button></div>` : ""}</td>
     </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">Nenhum pedido no período.</div>`);
+}
+const telZap = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11 ? "55" + d : ""; };
+/* texto do resumo que vai para o WhatsApp do cliente (abre no seu WhatsApp; você confere e envia) */
+function resumoPedido(p){
+  const c = p.cliente || {}, nome = String(c.nome||"").trim().split(/\s+/)[0];
+  const num = String(p.numero || p.id || "").toUpperCase();
+  const ret = p.entrega === "retirada";
+  const st = {novo:"recebido, aguardando confirmação", aguardando:"aguardando o pagamento do Pix", pago:"pagamento confirmado ✅", preparo:"em preparo 🛠️",
+              enviado: ret ? "pronto para retirada 🏪" : "enviado 📦", entregue: ret ? "retirado 🏠" : "entregue 🏠", expirado:"expirado", cancelado:"cancelado"}[p.status] || p.status;
+  const itens = (p.itens||[]).map(i => `• ${i.q}x ${i.nome}${i.chaveiro ? " + chaveiro" : ""} — ${brl((+i.un||0) * (+i.q||0))}`).join("\n");
+  const pix = p.origem !== "site" && +p.totalPix && +p.totalPix < +p.total - 0.004;
+  const linhas = [
+    `Olá${nome ? `, ${nome}` : ""}! Aqui é da ${loja.loja || "PopZin"} 🐾`,
+    ``, `*Resumo do seu pedido ${num}*`, itens, ``,
+    ret ? `🏪 Retirada pessoalmente${loja.retiradaLocal ? ` ${loja.retiradaLocal}` : ""}` : `🚚 Frete: ${+p.frete ? brl(+p.frete) : "grátis"}`,
+    `*Total: ${brl(+p.total)}*${p.origem === "site" ? ` (${p.pagamento === "cartao" ? "cartão" : "Pix"})` : pix ? ` · no Pix ${brl(+p.totalPix)}` : ""}`,
+    `Situação: ${st}`,
+    ...(p.rastreio && !ret ? [`Rastreio: ${p.rastreio}`] : []),
+    ...(p.origem === "site" && p.token ? [``, `Acompanhe: https://popzin.com.br/pedido.html?id=${encodeURIComponent(p.id)}&t=${encodeURIComponent(p.token)}`] : []),
+    ...(p.obs ? [``, `📝 ${p.obs}`] : []),
+    ``, `Qualquer dúvida é só chamar aqui. Obrigado! 💜`];
+  return linhas.join("\n");
 }
 const fmtTel = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 11 ? `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}` : String(t||""); };
 /* pede ao servidor para mandar o e-mail de status ao cliente (só pedidos do site) */
