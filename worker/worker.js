@@ -8,6 +8,7 @@
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
+     POST /taxas          painel pede as taxas do Mercado Pago dos pedidos pagos que ainda não têm
      POST /pedido-whats   site avisa que entrou um pedido pelo WhatsApp → WhatsApp para a loja
      (cron)               a cada 5 min: expira pedidos não pagos
 
@@ -43,6 +44,7 @@ export default {
         return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await pedidoWhats(req, env), 200, cors); }
+      if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
       if (url.pathname === "/webhook") {
         if (!(await assinaturaValida(req, url, env))) return new Response("assinatura inválida", { status: 401 });
@@ -634,6 +636,32 @@ async function sincronizar(env, ped) {
   }
 }
 
+/* taxa cobrada pelo Mercado Pago num pagamento aprovado (o que a loja paga), ou null se ainda não informada */
+function taxaDe(pg) {
+  const f = (pg.fee_details || []).filter(x => !x.fee_payer || x.fee_payer === "collector").reduce((s, x) => s + (+x.amount || 0), 0);
+  if (f > 0) return r2(f);
+  const net = +pg.transaction_details?.net_received_amount;
+  return net > 0 && +pg.transaction_amount >= net ? r2(+pg.transaction_amount - net) : null;
+}
+async function buscarTaxas(req, env) {
+  const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const { ids } = await req.json().catch(() => ({}));
+  const lista = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(id => /^pz[a-z0-9]+$/.test(id)).slice(0, 60);
+  if (!tokenAdmin || !lista.length) throw erroPublico("Requisição inválida.");
+  const prova = await fetch(`${fsBase(env)}/pedidos/${lista[0]}`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
+  if (!prova.ok) throw erroPublico("Sem permissão.", 403);
+  const taxas = {};
+  for (const id of lista) {
+    try {
+      const ped = await lerPedido(env, id);
+      if (!ped || !ped.dados.mpId || ped.dados.taxaMp !== undefined) { if (ped?.dados.taxaMp !== undefined) taxas[id] = ped.dados.taxaMp; continue; }
+      const tx = taxaDe(await mp(env, `/v1/payments/${ped.dados.mpId}`));
+      if (tx === null) continue;
+      if (await gravarPedidoSe(env, ped, { ...ped.dados, taxaMp: tx }, ped.status)) taxas[id] = tx;
+    } catch (e) { console.error("taxa", id, e.message); }
+  }
+  return { taxas };
+}
 async function aplicarPagamento(env, ped, pg) {
   if (pg.status !== "approved") return;
   if (!["aguardando", "expirado"].includes(ped.status)) return;              // já processado
@@ -641,6 +669,7 @@ async function aplicarPagamento(env, ped, pg) {
   const agora = new Date().toISOString();
   const dados = { ...ped.dados, pagoEm: pg.date_approved || agora, qr: "", qrImg: "",
                   historico: [...(ped.dados.historico || []), { status: "pago", em: agora }] };
+  const taxa = taxaDe(pg); if (taxa !== null) dados.taxaMp = taxa;
   const chaveEmail = chaveEmailDe("pago", dados);
   dados.emails = { ...(dados.emails || {}), [chaveEmail]: agora };
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes

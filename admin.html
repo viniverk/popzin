@@ -1403,8 +1403,23 @@ async function carregarVendas(){
     const [eventos, pedidos] = await Promise.all([fsConsulta("eventos", desde), fsConsulta("pedidos", desde)]);
     vendasCache = {eventos, pedidos, dias, desde};
     desenharVendas();
+    buscarTaxasMP(pedidos);
     carregarEspera();
   }catch(e){ $("#vKpis").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
+}
+/* taxas do Mercado Pago: os pedidos pagos novos já vêm com a taxa; os antigos o servidor busca uma vez e grava */
+async function buscarTaxasMP(pedidos){
+  const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+  const falta = pedidos.filter(p => p.origem === "site" && CONTA.includes(p.status) && p.taxaMp === undefined && p.mpId).map(p => p.id);
+  if(!api || !falta.length) return;
+  try{
+    for(let i = 0; i < falta.length; i += 60){
+      const r = await fetch(`${api}/taxas`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:JSON.stringify({ids: falta.slice(i, i+60)})});
+      const {taxas = {}} = await r.json();
+      pedidos.forEach(p => { if(p.id in taxas) p.taxaMp = +taxas[p.id]; });
+    }
+    if(vendasCache?.pedidos === pedidos) desenharVendas();
+  }catch(e){}
 }
 /* lista de espera: o servidor manda o e-mail do lançamento sozinho quando chega a data e a loja está com "Mostrar preços" */
 let espera = [];
@@ -1513,19 +1528,26 @@ function desenharVendas(){
       const r = porProd[nome] ||= {rec:0, custo:0, q:0}; r.rec += rec; r.custo += cu * q; r.q += q;
     });
   });
-  const lucro = receitaComCusto - custoTot, margem = receitaComCusto > 0 ? lucro / receitaComCusto * 100 : 0;
+  const pagosMP = confirmados.filter(p => p.origem === "site");
+  const taxas = pagosMP.reduce((s,p) => s + (+p.taxaMp||0), 0), semTaxa = pagosMP.filter(p => p.taxaMp === undefined).length;
+  const taxaPix = pagosMP.filter(p => p.pagamento !== "cartao").reduce((s,p) => s + (+p.taxaMp||0), 0), taxaCartao = taxas - taxaPix;
+  const lucroBruto = receitaComCusto - custoTot, lucro = lucroBruto - taxas, margem = receitaComCusto > 0 ? lucro / receitaComCusto * 100 : 0;
+  const cor = v => `<span style="color:${v >= 0 ? "#2e9e5b" : "#c62828"};display:inline;font-size:inherit">${brl(v)}</span>`;
   $("#vLucroKpis").innerHTML =
     kpi("Receita dos produtos", brl(receita), "sem o frete") +
     kpi("Custo dos produtos", brl(custoTot), "custo × quantidade") +
-    kpi("Lucro bruto", `<span style="color:${lucro >= 0 ? "#2e9e5b" : "#c62828"};display:inline;font-size:inherit">${brl(lucro)}</span>`, "receita − custo") +
-    kpi("Margem", receitaComCusto > 0 ? margem.toFixed(1).replace(".",",") + "%" : "—", "lucro ÷ receita");
+    kpi("Taxas Mercado Pago", brl(taxas), `⚡ Pix ${brl(taxaPix)} · 💳 Cartão ${brl(taxaCartao)}`) +
+    kpi("Lucro bruto", cor(lucroBruto), "receita − custo") +
+    kpi("Lucro líquido", cor(lucro), "− taxas do Mercado Pago") +
+    kpi("Margem", receitaComCusto > 0 ? margem.toFixed(1).replace(".",",") + "%" : "—", "lucro líquido ÷ receita");
   const pl = Object.entries(porProd).map(([n,r]) => [n, r.rec - r.custo, r.rec > 0 ? (r.rec - r.custo) / r.rec * 100 : 0]);
   $("#vLucroProd").innerHTML = rankHTML(pl.map(x => [x[0], x[1]]).sort((a,b) => b[1]-a[1]), v => brl(v));
   $("#vMargemProd").innerHTML = rankHTML(pl.map(x => [x[0], x[2]]).sort((a,b) => b[1]-a[1]), v => v.toFixed(0) + "%");
   $("#vLucroAviso").innerHTML = [
     !custosOk ? "⚠️ Não consegui ler os custos: publique as regras novas do Firestore (bloco <b>custos</b>)." : "",
     semCusto ? `⚠️ ${semCusto} item(ns) vendido(s) sem preço de custo cadastrado ficaram fora do lucro e da margem. Cadastre em Produtos → Editar → 💰 Preço de custo.` : "",
-    "Não desconta as taxas do Mercado Pago (Pix ~1%, cartão ~5% ou mais com parcelas) nem o custo do envio."
+    semTaxa ? `⏳ ${semTaxa} pedido(s) ainda sem a taxa informada pelo Mercado Pago (o painel busca de novo ao atualizar).` : "",
+    "As taxas são as cobradas de verdade pelo Mercado Pago em cada pagamento. O lucro ainda não desconta o custo do envio."
   ].filter(Boolean).join("<br>");
 
   // gráfico por dia (barras = visitas, pontos = pedidos)
