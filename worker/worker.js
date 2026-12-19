@@ -44,6 +44,7 @@ export default {
         return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await pedidoWhats(req, env), 200, cors); }
+      if (req.method === "POST" && url.pathname === "/teste-whats") return json(await testeWhats(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
       if (url.pathname === "/webhook") {
@@ -818,8 +819,19 @@ async function avisarDonoWhats(env, texto) {
   if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return false;
   const fone = "+" + String(env.CALLMEBOT_FONE).replace(/\D/g, "");
   const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(fone)}&text=${encodeURIComponent(texto.slice(0, 1500))}&apikey=${encodeURIComponent(env.CALLMEBOT_KEY)}`);
-  if (!r.ok) throw new Error(`CallMeBot ${r.status}`);
-  return true;
+  const txt = (await r.text()).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  if (!r.ok || !/queued|sent|enviad/i.test(txt)) throw new Error(`CallMeBot ${r.status}: ${txt.slice(0, 300)}`);
+  return txt;
+}
+/* painel: manda uma mensagem de teste e devolve a resposta do CallMeBot (sem mostrar a chave) */
+async function testeWhats(req, env) {
+  const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const prova = tokenAdmin && await fetch(`${fsBase(env)}/pedidos?pageSize=1`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
+  if (!prova || !prova.ok) throw erroPublico("Sem permissão.", 403);
+  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return { ok: false, motivo: `Faltam os segredos no Cloudflare: ${[!env.CALLMEBOT_FONE && "CALLMEBOT_FONE", !env.CALLMEBOT_KEY && "CALLMEBOT_KEY"].filter(Boolean).join(" e ")}` };
+  const fone = String(env.CALLMEBOT_FONE).replace(/\D/g, "");
+  try { return { ok: true, fone: fone.replace(/^(\d{4})\d+(\d{4})$/, "$1…$2"), resposta: await avisarDonoWhats(env, "✅ *Teste PopZin*\nOs avisos de pedidos estão funcionando 🐾") }; }
+  catch (e) { return { ok: false, fone: fone.replace(/^(\d{4})\d+(\d{4})$/, "$1…$2"), motivo: e.message }; }
 }
 const itensTexto = d => (d.itens || []).map(i => `• ${i.q}x ${i.nome}${i.cor ? ` (${i.cor})` : ""}${i.chaveiro ? " + chaveiro" : ""}`).join("\n");
 function textoDonoPago(d) {
