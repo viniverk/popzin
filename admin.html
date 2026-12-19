@@ -301,6 +301,12 @@
         <h3>Configurações da loja</h3>
         <div class="sec-loja">
           <h4>🏪 Dados da loja</h4>
+          <div class="caixa-combo" style="margin-bottom:10px">
+            <b>🔔 Avisos de novos pedidos (Telegram e WhatsApp)</b>
+            <small style="display:block;color:var(--suave);margin:2px 0 8px">Os avisos vão para o seu Telegram e/ou WhatsApp a cada pedido pago e a cada pedido pelo WhatsApp. As chaves ficam no Cloudflare. No Telegram, mande <b>/start</b> para o seu bot antes de testar.</small>
+            <button type="button" class="btn sec" id="btnTesteAvisos" style="padding:6px 12px;font-size:.85rem">🔔 Testar avisos</button>
+            <div id="testeAvisosRes" style="margin-top:6px;font-size:.85rem"></div>
+          </div>
           <div class="grid2">
             <label>Nome da loja<input id="cLoja"></label>
             <label>WhatsApp (DDI+DDD+número)<input id="cWhats" placeholder="5547999999999"></label>
@@ -1923,6 +1929,16 @@ function montarLinksLanc(){
       ${url && !venc ? `<button type="button" class="btn sec" style="padding:4px 10px;font-size:.8rem" data-llcopiar="${esc(url)}">📋 Copiar</button>` : ""}
       <button type="button" class="btn sec" style="padding:4px 10px;font-size:.8rem" data-llapagar="${esc(l.h)}">🗑️ ${venc ? "Remover" : "Desativar"}</button></div>`; }).join("") : "";
 }
+$("#btnTesteAvisos") && ($("#btnTesteAvisos").onclick = async () => {
+  const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,""), out = $("#testeAvisosRes");
+  out.textContent = "Enviando teste…";
+  try{
+    const r = await fetch(`${api}/teste-avisos`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:"{}"});
+    const j = await r.json(); if(j.erro) throw new Error(j.erro);
+    const linha = (n, x) => x ? `${x.ok ? "✅" : "⚠️"} <b>${n}:</b> ${x.ok ? "mensagem enviada" : esc(x.motivo || "erro")}` : "";
+    out.innerHTML = [linha("Telegram", j.telegram), linha("WhatsApp", j.whatsapp)].filter(Boolean).join("<br>");
+  }catch(e){ out.textContent = "⚠️ " + e.message; }
+});
 $("#llGerar") && ($("#llGerar").onclick = async () => {
   const pid = +$("#llProd").value, limite = Math.min(50, Math.max(2, +$("#llLimite").value || 5)), exp = new Date($("#llExpira").value);
   if(!pid) return toast("Escolha um produto de lançamento.", true);

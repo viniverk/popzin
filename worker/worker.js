@@ -44,7 +44,7 @@ export default {
         return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await pedidoWhats(req, env), 200, cors); }
-      if (req.method === "POST" && url.pathname === "/teste-whats") return json(await testeWhats(req, env), 200, cors);
+      if (req.method === "POST" && (url.pathname === "/teste-avisos" || url.pathname === "/teste-whats")) return json(await testeAvisos(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
       if (url.pathname === "/webhook") {
@@ -676,7 +676,7 @@ async function aplicarPagamento(env, ped, pg) {
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
-  try { await avisarDonoWhats(env, textoDonoPago(dados)); } catch (e) { console.error("whats dono", dados.id, e.message); }
+  await avisarLoja(env, textoDonoPago(dados));
   await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
   // baixa de estoque e soma de vendidos
   const produtos = await listarProdutos(env);
@@ -823,15 +823,54 @@ async function avisarDonoWhats(env, texto) {
   if (!r.ok || !/queued|sent|enviad/i.test(txt)) throw new Error(`CallMeBot ${r.status}: ${txt.slice(0, 300)}`);
   return txt;
 }
-/* painel: manda uma mensagem de teste e devolve a resposta do CallMeBot (sem mostrar a chave) */
-async function testeWhats(req, env) {
+/* ---------------------------------------------------- Telegram para a loja
+   Segredo TELEGRAM_TOKEN (do @BotFather). O chat é descoberto no teste do painel: a pessoa manda /start
+   para o bot e o servidor guarda o chat em privado/telegram (coleção que o site não lê). */
+const telegramApi = (env, metodo, corpo) => fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/${metodo}`, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo || {}) }).then(r => r.json());
+async function chatTelegram(env) {
+  if (env.TELEGRAM_CHAT_ID) return String(env.TELEGRAM_CHAT_ID);
+  const d = await fs(env, "/privado/telegram").catch(() => null);
+  return d?.fields?.chat?.stringValue || "";
+}
+const paraHtmlTg = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+async function avisarTelegram(env, texto) {
+  if (!env.TELEGRAM_TOKEN) return false;
+  const chat = await chatTelegram(env);
+  if (!chat) throw new Error("Telegram: falta mandar /start para o bot e testar no painel");
+  const j = await telegramApi(env, "sendMessage", { chat_id: chat, text: paraHtmlTg(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true });
+  if (!j.ok) throw new Error(`Telegram: ${j.description || "erro"}`);
+  return true;
+}
+/* manda o aviso para a loja em todos os canais configurados; um canal com erro não atrapalha o outro */
+async function avisarLoja(env, texto) {
+  try { await avisarTelegram(env, texto); } catch (e) { console.error("aviso telegram", e.message); }
+  try { await avisarDonoWhats(env, texto); } catch (e) { console.error("aviso whats", e.message); }
+}
+/* painel: testa os canais de aviso. No Telegram, descobre o chat de quem mandou /start para o bot */
+async function testeAvisos(req, env) {
   const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   const prova = tokenAdmin && await fetch(`${fsBase(env)}/pedidos?pageSize=1`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
   if (!prova || !prova.ok) throw erroPublico("Sem permissão.", 403);
-  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return { ok: false, motivo: `Faltam os segredos no Cloudflare: ${[!env.CALLMEBOT_FONE && "CALLMEBOT_FONE", !env.CALLMEBOT_KEY && "CALLMEBOT_KEY"].filter(Boolean).join(" e ")}` };
-  const fone = String(env.CALLMEBOT_FONE).replace(/\D/g, "");
-  try { return { ok: true, fone: fone.replace(/^(\d{4})\d+(\d{4})$/, "$1…$2"), resposta: await avisarDonoWhats(env, "✅ *Teste PopZin*\nOs avisos de pedidos estão funcionando 🐾") }; }
-  catch (e) { return { ok: false, fone: fone.replace(/^(\d{4})\d+(\d{4})$/, "$1…$2"), motivo: e.message }; }
+  const msg = "✅ *Teste PopZin*\nOs avisos de pedidos estão funcionando 🐾";
+  const out = {};
+  if (!env.TELEGRAM_TOKEN) out.telegram = { ok: false, motivo: "falta o segredo TELEGRAM_TOKEN no Cloudflare" };
+  else try {
+    let chat = await chatTelegram(env);
+    if (!chat) {
+      const up = await telegramApi(env, "getUpdates", { limit: 50 });
+      if (!up.ok) throw new Error(up.description || "token inválido");
+      const ult = (up.result || []).map(u => u.message || u.edited_message).filter(m => m?.chat?.type === "private").pop();
+      if (!ult) throw new Error("mande /start para o seu bot no Telegram e teste de novo");
+      chat = String(ult.chat.id);
+      await fs(env, "/privado/telegram", { method: "PATCH", body: JSON.stringify({ fields: { chat: { stringValue: chat }, nome: { stringValue: [ult.chat.first_name, ult.chat.last_name].filter(Boolean).join(" ") }, em: { timestampValue: new Date().toISOString() } } }) });
+    }
+    await avisarTelegram(env, msg);
+    out.telegram = { ok: true };
+  } catch (e) { out.telegram = { ok: false, motivo: e.message }; }
+  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) out.whatsapp = { ok: false, motivo: "faltam CALLMEBOT_FONE e CALLMEBOT_KEY no Cloudflare" };
+  else try { out.whatsapp = { ok: true, resposta: await avisarDonoWhats(env, msg) }; } catch (e) { out.whatsapp = { ok: false, motivo: e.message }; }
+  return out;
 }
 const itensTexto = d => (d.itens || []).map(i => `• ${i.q}x ${i.nome}${i.cor ? ` (${i.cor})` : ""}${i.chaveiro ? " + chaveiro" : ""}`).join("\n");
 function textoDonoPago(d) {
@@ -844,7 +883,7 @@ function textoDonoPago(d) {
 async function pedidoWhats(req, env) {
   const { id } = await req.json().catch(() => ({}));
   if (!/^pzw[a-z0-9]{6,20}$/.test(id || "")) throw erroPublico("Requisição inválida.");
-  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return { ok: true };
+  if (!(env.CALLMEBOT_FONE && env.CALLMEBOT_KEY) && !env.TELEGRAM_TOKEN) return { ok: true };
   for (let tentativa = 0; tentativa < 4; tentativa++) {
     const ped = await lerPedido(env, id);
     if (!ped) { await new Promise(r => setTimeout(r, 1500)); continue; }         // o site ainda está gravando
@@ -853,7 +892,7 @@ async function pedidoWhats(req, env) {
     if (Date.now() - Date.parse(ped.doc.fields.criado?.timestampValue || 0) > 15 * 60e3) return { ok: true };
     if (!(await gravarPedidoSe(env, ped, { ...d, avisoLoja: new Date().toISOString() }, "novo"))) continue;
     const c = d.cliente || {};
-    await avisarDonoWhats(env, `💬 *Pedido pelo WhatsApp*\nPedido ${id.toUpperCase()} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}\n${d.regiao || ""}${d.obs ? `\n📝 ${d.obs}` : ""}\n(o cliente pode ainda não ter enviado a mensagem)`);
+    await avisarLoja(env, `💬 *Pedido pelo WhatsApp*\nPedido ${id.toUpperCase()} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}\n${d.regiao || ""}${d.obs ? `\n📝 ${d.obs}` : ""}\n(o cliente pode ainda não ter enviado a mensagem)`);
     return { ok: true };
   }
   return { ok: true };
