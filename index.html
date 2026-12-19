@@ -660,12 +660,12 @@ async function carregarFB(){
 }
 /* ---------- números da loja: visitas, carrinho e pedidos (sem dados pessoais) ---------- */
 const temFB = () => !!(FB.apiKey && FB.projectId);
-function gravarFS(colecao, campos){
+function gravarFS(colecao, campos, docId){
   if(!temFB()) return;
   const fields = {criado:{timestampValue:new Date().toISOString()}};
   for(const [k,v] of Object.entries(campos)) fields[k] = {stringValue: typeof v === "string" ? v : JSON.stringify(v)};
   try{
-    fetch(`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/${colecao}?key=${FB.apiKey}`,
+    fetch(`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/${colecao}?${docId ? `documentId=${encodeURIComponent(docId)}&` : ""}key=${FB.apiKey}`,
       {method:"POST", keepalive:true, headers:{"Content-Type":"application/json"}, body:JSON.stringify({fields})}).catch(()=>{});
   }catch(e){}
 }
@@ -684,9 +684,9 @@ function registrarVisita(){
   }catch(e){}
   registrar("visita", {origem, celular: matchMedia("(max-width:640px)").matches});
 }
-function registrarPedido(pedido){
+function registrarPedido(pedido, id){
   if(ehLojista()) return;
-  gravarFS("pedidos", {status:"novo", json:pedido});
+  gravarFS("pedidos", {status:"novo", json:pedido}, id);
 }
 
 async function iniciar(){
@@ -1304,11 +1304,12 @@ function atualizaCarrinho(){
     <button class="limpar" id="limpar">Esvaziar carrinho</button>`;
   $("#continuar").onclick = () => abrir(false);
   $("#selRegiao").onchange = e => { regiao=e.target.value; salvar("popzin_regiao",regiao); atualizaCarrinho(); };
+  let numZap = "";
   const montaLink = () => { if(!$("#finalizar")) return;
     const linhas = itens.map(({p,q,c,combo,corNome,qCheio,valor})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""}${qCheio?` (${qCheio} no preço cheio)`:""} — ${brl(valor)}`).join("\n");
     const obs = $("#obs").value.trim();
     const zn = ($("#zapNome")?.value || "").trim();
-    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾${zn ? `\nNome: ${zn}` : ""}\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
+    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾${numZap ? `\nPedido nº ${numZap.toUpperCase()}` : ""}${zn ? `\nNome: ${zn}` : ""}\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
   if($("#zapNome")){ $("#zapNome").oninput = $("#zapTel").oninput = e => { e.target.classList.remove("erro"); montaLink(); }; }
@@ -1320,13 +1321,14 @@ function atualizaCarrinho(){
     if(!zapOk(cli)){ e.preventDefault();
       $("#zapNome").classList.toggle("erro", cli.nome.length < 2); $("#zapTel").classList.toggle("erro", !telOk(cli.telefone));
       toast("Preencha seu nome e WhatsApp com DDD 🙂", true); return; }
-    salvar("popzin_zap", cli); montaLink();
-    registrarPedido({ cliente: cli,
+    salvar("popzin_zap", cli);
+    numZap = "pzw" + Date.now().toString(36) + Math.random().toString(16).slice(2,4).padEnd(2,"0"); montaLink();
+    registrarPedido({ numero: numZap.toUpperCase(), cliente: cli,
     itens: itens.flatMap(({p,q,c,un,combo,corNome,qLanc,qCheio,unCheio}) => { const b = {id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), chaveiro:c, combo:!!combo, ...(corNome ? {cor:corNome} : {})};
       return [...(qLanc ? [{...b, q:qLanc, un:+un.toFixed(2)}] : []), ...(qCheio ? [{...b, nome:b.nome + " (preço cheio)", q:qCheio, un:+unCheio.toFixed(2), combo:false}] : [])]; }),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
     regiao: ret ? "Retirada pessoalmente" : regiao, freteGratis: gratis, ...(ret ? {entrega:"retirada"} : {}), obs: $("#obs").value.trim().slice(0,300)
-  }); };
+  }, numZap); };
   $("#limpar").onclick = () => { carrinho={}; salvar("popzin_carrinho",carrinho); atualizaCarrinho(); };
 }
 /* barra flutuante: quanto falta para o frete grátis (aparece com o carrinho fechado) */
