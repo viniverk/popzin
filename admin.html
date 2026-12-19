@@ -1511,6 +1511,7 @@ function desenharVendas(){
     kpi("Conversão", conv.toFixed(1).replace(".",",") + "%", "pedidos ÷ visitas") +
     kpi("Confirmados", confirmados.length, "pagos ou enviados") +
     kpi("Faturamento", brl(fat), "só confirmados") +
+    kpi("Faturamento líquido", brl(fat - confirmados.reduce((s,p) => s + (p.origem === "site" ? +p.taxaMp||0 : 0), 0)), "− taxas do Mercado Pago") +
     kpi("Ticket médio", brl(ticket), confirmados.length ? "dos confirmados" : "dos pedidos");
 
   // custo, lucro e margem — receita dos produtos = total pago − frete (o desconto do Pix já está no total)
