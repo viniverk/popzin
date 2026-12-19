@@ -1499,8 +1499,8 @@ function desenharVendas(){
     (pedidos.length ? `<table><thead><tr><th>Quando</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Andamento</th></tr></thead><tbody>${
     pedidos.map(p => { const c = p.cliente || {}; return `<tr>
       <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : "💬 WhatsApp"}</small></td>
-      <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/^55/,""))}" target="_blank" rel="noopener">${esc(c.telefone||"")}</a>
-          <details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>`
+      <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a>
+          ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
         : `<small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}</td>
       <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
@@ -1508,6 +1508,7 @@ function desenharVendas(){
         ${p.origem==="site" && p.entrega !== "retirada" && ["enviado","entregue"].includes(p.status) ? `<div style="margin-top:6px;display:flex;gap:4px"><input class="st" style="width:120px" placeholder="rastreio" value="${esc(p.rastreio||"")}" data-rastreio="${p.id}"><button class="btn sec" style="padding:4px 8px;font-size:.8rem" data-salvarrastreio="${p.id}">ok</button></div>` : ""}</td>
     </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">Nenhum pedido no período.</div>`);
 }
+const fmtTel = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 11 ? `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}` : String(t||""); };
 /* pede ao servidor para mandar o e-mail de status ao cliente (só pedidos do site) */
 async function avisarCliente(id){
   const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");

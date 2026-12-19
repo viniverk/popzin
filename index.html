@@ -301,6 +301,10 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   .g-rodape{padding:16px 18px;border-top:1px solid var(--borda);display:grid;gap:8px;font-size:.92rem}
   .linha{display:flex;justify-content:space-between}
   .total{font-weight:800;font-size:1.15rem}
+  .zap-dados{display:grid;gap:6px;background:#f3fbf5;border:1px solid #cdeed6;border-radius:12px;padding:10px}
+  .zap-dados[hidden]{display:none}
+  .zap-dados .zd-tit{font-size:.82rem;color:#1d5a32;font-weight:700}
+  .zap-dados input.erro{border-color:#c62828;background:#fff5f5}
   .g-rodape select,.g-rodape input{width:100%;padding:9px;border-radius:10px;border:1px solid var(--borda);font-family:inherit}
   .barra{height:8px;background:var(--fundo);border-radius:99px;overflow:hidden}
   .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--cor2),var(--cor))}
@@ -617,6 +621,8 @@ const mini = (url, tam="l") => { const m = /^(https:\/\/i\.imgur\.com\/[A-Za-z0-
 const wa = msg => `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
 
 function ler(k,p){ try{ return JSON.parse(localStorage.getItem(k)) ?? p }catch(e){ return p } }
+const telOk = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11; };
+const zapOk = c => !!c && String(c.nome||"").trim().length >= 2 && telOk(c.telefone);
 function salvar(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
 
 let estado = { tipo:"todos", colecao:"", ordem:"destaque", busca:"", soFavs:false };
@@ -1273,6 +1279,7 @@ function atualizaCarrinho(){
   const frete = gratis ? 0 : CONFIG.fretes[regiao];
   const falta = CONFIG.freteGratisAcima - sub;
   const total = sub + frete;
+  const zapSalvo = ler("popzin_zap", {});
   $("#gRodape").innerHTML = `
     <div class="falta-frete">${ret ? "🏪 Retirada pessoalmente: sem frete!" : gratis ? "🎉 Você ganhou frete grátis!" : `Faltam <b>${brl(falta)}</b> para frete grátis`}</div>
     ${ret ? "" : `<div class="barra"><i style="width:${Math.min(100,sub/CONFIG.freteGratisAcima*100)}%"></i></div>`}
@@ -1287,7 +1294,12 @@ function atualizaCarrinho(){
     <input id="obs" placeholder="Observação (cor, presente...)">
     ${vendasFechadas() ? `<div class="aviso-borrado">✨ Os preços serão revelados no lançamento. Monte seu carrinho e volte para finalizar!</div>` : `
     ${temCheckout() ? `<button class="btn" id="pagarPix" type="button">${temCartao() ? "💳 Finalizar compra · Pix ou cartão" : "⚡ Pagar com Pix"}</button>` : ""}
-    <a class="btn ${temCheckout() ? "sec" : ""}" id="finalizar" target="_blank" rel="noopener" href="#">${temCheckout() ? "Ou peça pelo WhatsApp 💬" : "Finalizar pelo WhatsApp 💬"}</a>`}
+    <div class="zap-dados" id="zapDados" ${zapOk(zapSalvo) ? "" : "hidden"}>
+      <div class="zd-tit">💬 Para pedir pelo WhatsApp, deixe seu nome e WhatsApp:</div>
+      <input id="zapNome" maxlength="60" autocomplete="name" placeholder="Seu nome" value="${escH(zapSalvo.nome||"")}">
+      <input id="zapTel" maxlength="20" inputmode="tel" autocomplete="tel" placeholder="Seu WhatsApp com DDD" value="${escH(zapSalvo.telefone||"")}">
+    </div>
+    <a class="btn ${temCheckout() ? "sec" : ""}" id="finalizar" target="_blank" rel="noopener" href="#">${zapOk(zapSalvo) ? "Enviar pedido no WhatsApp 💬" : temCheckout() ? "Ou peça pelo WhatsApp 💬" : "Finalizar pelo WhatsApp 💬"}</a>`}
     <button class="btn sec" id="continuar">← Continuar comprando</button>
     <button class="limpar" id="limpar">Esvaziar carrinho</button>`;
   $("#continuar").onclick = () => abrir(false);
@@ -1295,16 +1307,26 @@ function atualizaCarrinho(){
   const montaLink = () => { if(!$("#finalizar")) return;
     const linhas = itens.map(({p,q,c,combo,corNome,qCheio,valor})=>`• ${q}x ${p.nome}${corNome?` (${corNome})`:""}${p.encomenda?" [sob encomenda]":""}${c?` + chaveiro (+${brl(precoChav())})`:""}${combo?" (combo)":""}${qCheio?` (${qCheio} no preço cheio)`:""} — ${brl(valor)}`).join("\n");
     const obs = $("#obs").value.trim();
-    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
+    const zn = ($("#zapNome")?.value || "").trim();
+    $("#finalizar").href = wa(`Olá, ${CONFIG.loja}! Quero fazer este pedido 🐾${zn ? `\nNome: ${zn}` : ""}\n\n${linhas}\n\nSubtotal: ${brl(sub)}\n${ret ? `Entrega: 🏪 Retirar pessoalmente` : `Frete (${regiao}): ${gratis?"Grátis":brl(frete)}`}\nTotal: ${brl(total)}\nTotal no Pix: ${brl(pixDe(sub)+frete)}${obs?`\n\nObs.: ${obs}`:""}`);
   };
   montaLink(); $("#obs").oninput = montaLink;
+  if($("#zapNome")){ $("#zapNome").oninput = $("#zapTel").oninput = e => { e.target.classList.remove("erro"); montaLink(); }; }
   if($("#pagarPix")) $("#pagarPix").onclick = () => abrirCheckout($("#obs").value.trim());
-  if($("#finalizar")) $("#finalizar").onclick = () => registrarPedido({
+  if($("#finalizar")) $("#finalizar").onclick = e => {
+    const box = $("#zapDados");
+    if(box.hidden){ e.preventDefault(); box.hidden = false; e.currentTarget.textContent = "Enviar pedido no WhatsApp 💬"; $("#zapNome").focus(); return; }
+    const cli = {nome: $("#zapNome").value.trim().slice(0,60), telefone: $("#zapTel").value.replace(/\D/g,"").slice(0,13)};
+    if(!zapOk(cli)){ e.preventDefault();
+      $("#zapNome").classList.toggle("erro", cli.nome.length < 2); $("#zapTel").classList.toggle("erro", !telOk(cli.telefone));
+      toast("Preencha seu nome e WhatsApp com DDD 🙂", true); return; }
+    salvar("popzin_zap", cli); montaLink();
+    registrarPedido({ cliente: cli,
     itens: itens.flatMap(({p,q,c,un,combo,corNome,qLanc,qCheio,unCheio}) => { const b = {id:p.id, nome:p.nome + (corNome ? ` — ${corNome}` : ""), chaveiro:c, combo:!!combo, ...(corNome ? {cor:corNome} : {})};
       return [...(qLanc ? [{...b, q:qLanc, un:+un.toFixed(2)}] : []), ...(qCheio ? [{...b, nome:b.nome + " (preço cheio)", q:qCheio, un:+unCheio.toFixed(2), combo:false}] : [])]; }),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
     regiao: ret ? "Retirada pessoalmente" : regiao, freteGratis: gratis, ...(ret ? {entrega:"retirada"} : {}), obs: $("#obs").value.trim().slice(0,300)
-  });
+  }); };
   $("#limpar").onclick = () => { carrinho={}; salvar("popzin_carrinho",carrinho); atualizaCarrinho(); };
 }
 /* barra flutuante: quanto falta para o frete grátis (aparece com o carrinho fechado) */
