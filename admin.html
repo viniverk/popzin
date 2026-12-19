@@ -274,7 +274,8 @@
       </div>
       <div class="cartao larga"><h3>📍 De onde vêm as visitas</h3><div id="vOrigens"></div></div>
       <div class="cartao larga">
-        <h3>🧾 Pedidos enviados pelo WhatsApp</h3>
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
+          <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></div>
         <div class="ajuda">Marque o andamento de cada pedido. O <b>faturamento</b> conta só os marcados como <b>pago</b> ou <b>enviado</b>.</div>
         <div id="vPedidos" style="overflow-x:auto"></div>
       </div>
@@ -1424,6 +1425,52 @@ $("#btnEsperaCsv").onclick = () => {
   const csv = "\ufeff" + ["email;nome;whatsapp;inscrito_em;avisado", ...espera.map(x => [x.email, x.nome, x.whatsapp, x.em, x.avisado ? "sim" : "não"].map(cel).join(";"))].join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv;charset=utf-8"}));
   a.download = `lista-espera-popzin-${new Date().toISOString().slice(0,10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+/* resumo geral do período escolhido, para o grupo interno da empresa (sem telefone, CPF ou endereço) */
+function resumoGeral(){
+  const {pedidos, dias, desde} = vendasCache;
+  const dd = d => d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",timeZone:"America/Sao_Paulo"});
+  const periodo = dias === 1 ? `hoje (${dd(new Date())})` : `últimos ${dias} dias (${dd(desde)} a ${dd(new Date())})`;
+  const conf = pedidos.filter(p => CONTA.includes(p.status));
+  const soma = arr => arr.reduce((s,p) => s + (+p.total||0), 0);
+  const por = st => pedidos.filter(p => p.status === st);
+  const pix = conf.filter(p => p.origem === "site" && p.pagamento !== "cartao"), cart = conf.filter(p => p.pagamento === "cartao"), zap = conf.filter(p => p.origem !== "site");
+  const ret = p => p.entrega === "retirada";
+  const num = p => String(p.numero || p.id || "").toUpperCase();
+  const nome = p => String(p.cliente?.nome || "sem nome").trim().split(/\s+/).slice(0,2).join(" ");
+  const itensTxt = p => { const m = {}; (p.itens||[]).forEach(i => { const k = String(i.nome).replace(" (preço cheio)",""); m[k] = (m[k]||0) + (+i.q||0); });
+    return Object.entries(m).map(([n,q]) => `${q}x ${n}`).join(", "); };
+  const abertos = pedidos.filter(p => ["pago","preparo"].includes(p.status));
+  const prod = {}; abertos.forEach(p => (p.itens||[]).forEach(i => { const ks = Array.isArray(i.componentes) ? i.componentes.map(c => c.nome) : [String(i.nome).replace(" (preço cheio)","")];
+    ks.forEach(k => prod[k] = (prod[k]||0) + (+i.q||1)); }));
+  const top = {}; conf.forEach(p => (p.itens||[]).forEach(i => { const k = String(i.nome).replace(" (preço cheio)",""); top[k] = (top[k]||0) + (+i.q||0); }));
+  const L = [`📊 *Resumo PopZin — ${periodo}*`, ``,
+    `💰 *Vendas confirmadas:* ${conf.length} pedido(s) · *${brl(soma(conf))}*`,
+    ...(conf.length ? [`   ⚡ Pix ${brl(soma(pix))} · 💳 Cartão ${brl(soma(cart))}${zap.length ? ` · 💬 WhatsApp ${brl(soma(zap))}` : ""}`] : []),
+    `🎟️ Ticket médio: ${brl(conf.length ? soma(conf)/conf.length : 0)}`,
+    ``, `📦 *Andamento*`,
+    `• Pagos, a preparar: ${por("pago").length}`, `• Em preparo: ${por("preparo").length}`,
+    `• Enviados / prontos p/ retirar: ${por("enviado").length}`, `• Entregues / retirados: ${por("entregue").length}`,
+    ...(por("novo").length ? [`• WhatsApp sem confirmar: ${por("novo").length}`] : []),
+    ...(por("aguardando").length ? [`• Aguardando Pix: ${por("aguardando").length}`] : []),
+    ...(por("cancelado").length + por("expirado").length ? [`• Cancelados / expirados: ${por("cancelado").length + por("expirado").length}`] : [])];
+  if(Object.keys(prod).length) L.push(``, `🛠️ *Para produzir / separar* (pagos e em preparo)`, ...Object.entries(prod).sort((a,b) => b[1]-a[1]).map(([n,q]) => `• ${q}x ${n}`));
+  const retP = pedidos.filter(p => ret(p) && ["pago","preparo","enviado"].includes(p.status));
+  if(retP.length) L.push(``, `🏪 *Retiradas pendentes*`, ...retP.map(p => `• ${num(p)} — ${nome(p)} — ${itensTxt(p)}${p.status === "enviado" ? " (pronto)" : ""}`));
+  const envP = abertos.filter(p => !ret(p));
+  if(envP.length) L.push(``, `🚚 *Envios pendentes*`, ...envP.map(p => `• ${num(p)} — ${nome(p)}${p.cliente?.cidade ? ` (${p.cliente.cidade}/${p.cliente.uf})` : ""} — ${itensTxt(p)}`));
+  const novos = por("novo");
+  if(novos.length) L.push(``, `💬 *Pedidos pelo WhatsApp sem confirmar*`, ...novos.map(p => `• ${num(p)} — ${nome(p)} — ${brl(+p.total)}`));
+  const tp = Object.entries(top).sort((a,b) => b[1]-a[1]).slice(0,5);
+  if(tp.length) L.push(``, `🏆 *Mais vendidos*`, ...tp.map(([n,q], k) => `${k+1}. ${n} — ${q} un.`));
+  return L.join("\n");
+}
+$("#vResumoGrupo").onclick = async () => {
+  if(!vendasCache) return toast("Carregando os pedidos… tente de novo em instantes.", true);
+  const txt = resumoGeral();
+  try{ await navigator.clipboard.writeText(txt); }catch(e){}
+  window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+  toast("Escolha o grupo da empresa no WhatsApp ✅ (o texto também foi copiado)");
 };
 $("#vPeriodo").onchange = carregarVendas;
 $("#vAtualizar").onclick = carregarVendas;
