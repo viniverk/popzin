@@ -7,7 +7,7 @@
      GET  /pedido/:id?t=  status do pedido para o cliente (link secreto)
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
-     POST /notificar      painel avisa mudança de status → e-mail e WhatsApp ao cliente
+     POST /notificar      painel avisa mudança de status → e-mail ao cliente
      POST /pedido-whats   site avisa que entrou um pedido pelo WhatsApp → WhatsApp para a loja
      (cron)               a cada 5 min: expira pedidos não pagos
 
@@ -609,11 +609,8 @@ async function aplicarPagamento(env, ped, pg) {
                   historico: [...(ped.dados.historico || []), { status: "pago", em: agora }] };
   const chaveEmail = chaveEmailDe("pago", dados);
   dados.emails = { ...(dados.emails || {}), [chaveEmail]: agora };
-  const querWa = waOk(env) && !!telWa(dados.cliente?.telefone);
-  if (querWa) dados.whats = { ...(dados.whats || {}), [chaveEmail]: agora };
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
-  if (querWa) try { await enviarWhatsCliente(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("whats pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
   try { await avisarDonoWhats(env, textoDonoPago(dados)); } catch (e) { console.error("whats dono", dados.id, e.message); }
   await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
@@ -740,47 +737,20 @@ async function notificar(req, env) {
     if (!ped) throw erroPublico("Pedido não encontrado.", 404);
     const d = { id, ...ped.dados }, status = ped.status, chave = chaveEmailDe(status, d), token = ped.doc.fields.token?.stringValue;
     if (!TEXTOS[status]) return { enviado: false, motivo: "sem aviso para este status" };
-    const querEmail = !!(env.RESEND_API_KEY && d.cliente?.email && token && !(d.emails || {})[chave]);
-    const querWa = !!(waOk(env) && telWa(d.cliente?.telefone) && !(d.whats || {})[chave]);
-    if (!querEmail && !querWa) return { enviado: false, motivo: "nada a enviar" };
-    const agora = new Date().toISOString();
-    const novo = { ...d };
-    if (querEmail) novo.emails = { ...(d.emails || {}), [chave]: agora };
-    if (querWa) novo.whats = { ...(d.whats || {}), [chave]: agora };
+    if (!d.cliente?.email || !token) return { enviado: false, motivo: "sem e-mail para este pedido" };
+    if ((d.emails || {})[chave]) return { enviado: false, motivo: "já enviado" };
+    if (!env.RESEND_API_KEY) return { enviado: false, motivo: "e-mail não configurado" };
+    const novo = { ...d, emails: { ...(d.emails || {}), [chave]: new Date().toISOString() } };
     if (!(await gravarPedidoSe(env, ped, novo, status))) continue;            // mudou no meio: tenta de novo
-    let email = false, wa = false;
-    if (querEmail) try { email = await enviarEmailStatus(env, novo, token, status); } catch (e) { console.error("email status", id, e.message); }
-    if (querWa) try { wa = await enviarWhatsCliente(env, novo, token, status); } catch (e) { console.error("whats status", id, e.message); }
-    return { enviado: email || wa, para: email ? d.cliente.email.replace(/^(.).*(@.*)$/, "$1***$2") : "", whats: wa };
+    await enviarEmailStatus(env, novo, token, status);
+    return { enviado: true, para: d.cliente.email.replace(/^(.).*(@.*)$/, "$1***$2") };
   }
   return { enviado: false, motivo: "tente de novo" };
 }
 
-/* ---------------------------------------------------- WhatsApp
-   Cliente: API oficial do WhatsApp (Meta). Segredos WA_TOKEN e WA_PHONE_ID; modelo aprovado
-   WA_TEMPLATE (padrão "status_pedido", pt_BR) com 4 variáveis: nome, situação, nº do pedido, detalhe.
-   Loja: CallMeBot (grátis, só para o próprio número). Segredos CALLMEBOT_FONE e CALLMEBOT_KEY. */
-const waOk = env => !!(env.WA_TOKEN && env.WA_PHONE_ID);
-const telWa = t => { const d = String(t || "").replace(/\D/g, ""); return /^55\d{10,11}$/.test(d) ? d : /^\d{10,11}$/.test(d) ? "55" + d : ""; };
-const limpaParam = t => String(t || "").replace(/[\r\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 900) || "-";
-async function enviarWhatsCliente(env, d, token, status) {
-  const para = telWa(d.cliente?.telefone);
-  if (!waOk(env) || !para || !TEXTOS[status]) return false;
-  const [titulo, texto] = textosDe(status, d);
-  const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/+$/, "");
-  let detalhe = texto.replace("é só responder este e-mail ou falar com a gente pelo WhatsApp", "é só responder esta mensagem");
-  if (status === "enviado" && d.rastreio) detalhe += ` Código de rastreio: ${d.rastreio}.`;
-  if (token) detalhe += ` Acompanhe: ${site}/pedido.html?id=${encodeURIComponent(d.id)}&t=${encodeURIComponent(token)}`;
-  const nome = (d.cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
-  const r = await fetch(`https://graph.facebook.com/${env.WA_VERSAO || "v21.0"}/${env.WA_PHONE_ID}/messages`, {
-    method: "POST", headers: { Authorization: `Bearer ${env.WA_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to: para, type: "template",
-      template: { name: env.WA_TEMPLATE || "status_pedido", language: { code: env.WA_IDIOMA || "pt_BR" },
-        components: [{ type: "body", parameters: [nome, titulo, String(d.numero || d.id).toUpperCase(), detalhe].map(t => ({ type: "text", text: limpaParam(t) })) }] } }),
-  });
-  if (!r.ok) throw new Error(`WhatsApp ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  return true;
-}
+/* ---------------------------------------------------- WhatsApp para a loja
+   CallMeBot (grátis, só para o próprio número). Segredos CALLMEBOT_FONE e CALLMEBOT_KEY.
+   O cliente não recebe WhatsApp automático. */
 async function avisarDonoWhats(env, texto) {
   if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return false;
   const fone = "+" + String(env.CALLMEBOT_FONE).replace(/\D/g, "");

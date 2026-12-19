@@ -1509,7 +1509,7 @@ function desenharVendas(){
     </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">Nenhum pedido no período.</div>`);
 }
 const fmtTel = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 11 ? `(${d.slice(0,2)}) ${d.slice(2,7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0,2)}) ${d.slice(2,6)}-${d.slice(6)}` : String(t||""); };
-/* pede ao servidor para avisar o cliente da mudança de status (e-mail e, se configurado, WhatsApp) */
+/* pede ao servidor para mandar o e-mail de status ao cliente (só pedidos do site) */
 async function avisarCliente(id){
   const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
   if(!api) return null;
@@ -1535,7 +1535,7 @@ $("#vPedidos").onclick = async e => {
   const id = b.dataset.salvarrastreio, val = $(`[data-rastreio="${id}"]`).value;
   try{ await gravarPedido(id, {rastreio: val}); const p = vendasCache.pedidos.find(x => x.id === id); if(p) p.rastreio = val.trim().toUpperCase();
        const av = p?.origem === "site" && p.status === "enviado" ? await avisarCliente(id) : null;
-       toast(av?.enviado ? `Rastreio salvo e enviado ao cliente${av.para ? ` (${av.para})` : ""}${av.whats ? " · WhatsApp ✅" : ""} ✅` : "Rastreio salvo — o cliente já vê na página do pedido ✅"); }
+       toast(av?.enviado ? `Rastreio salvo e enviado por e-mail para ${av.para} ✅` : "Rastreio salvo — o cliente já vê na página do pedido ✅"); }
   catch(err){ toast(err.message, true); }
 };
 $("#vPedidos").onchange = async e => {
@@ -1564,9 +1564,9 @@ $("#vPedidos").onchange = async e => {
     }
     desenharVendas();
     const esperaRastreio = ped?.origem === "site" && novo === "enviado" && ped?.entrega !== "retirada";      // e-mail de envio sai junto com o rastreio
-    const av = !esperaRastreio && novo !== "novo" ? await avisarCliente(id) : null;
+    const av = ped?.origem === "site" && !esperaRastreio ? await avisarCliente(id) : null;
     if(esperaRastreio){ toast("Digite o código de rastreio e clique em ok — o cliente recebe o e-mail de envio (ou clique ok vazio para avisar sem código)"); setTimeout(() => $(`[data-rastreio="${id}"]`)?.focus(), 100); return; }
-    toast((sinal > 0 ? "Venda confirmada ✅ — vendidos atualizados" : sinal < 0 ? "Pedido saiu das vendas — vendidos descontados" : `Pedido: ${STATUS[novo]} ✅`) + (av?.para ? ` · e-mail enviado para ${av.para}` : "") + (av?.whats ? " · WhatsApp enviado ao cliente 💬" : ""));
+    toast((sinal > 0 ? "Venda confirmada ✅ — vendidos atualizados" : sinal < 0 ? "Pedido saiu das vendas — vendidos descontados" : `Pedido: ${STATUS[novo]} ✅`) + (av?.enviado ? ` · e-mail enviado para ${av.para}` : ""));
   }catch(err){ toast(err.message, true); }
 };
 

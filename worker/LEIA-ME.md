@@ -45,9 +45,6 @@ Nunca coloque o Access Token nem a conta de serviço no GitHub: só nas variáve
 3. Revele a **assinatura secreta** e cadastre no Worker como Secret `MP_WEBHOOK_SECRET`.
 Avisos com assinatura errada passam a ser recusados (401).
 
-## Avisos por WhatsApp (opcionais)
+## Aviso por WhatsApp para a loja (opcional)
 
-Sem estes segredos nada é enviado e o resto continua igual.
-
-- **Para a loja (grátis, CallMeBot):** `CALLMEBOT_FONE` (ex.: 5547984988380) e `CALLMEBOT_KEY` (a apikey que o bot manda). Avisa cada pedido pago no site e cada pedido pelo WhatsApp (`POST /pedido-whats`).
-- **Para o cliente (API oficial do WhatsApp/Meta):** `WA_TOKEN` (token permanente de usuário do sistema), `WA_PHONE_ID` (ID do número) e, se quiser outro nome, `WA_TEMPLATE` (padrão `status_pedido`, idioma `pt_BR`). O modelo precisa ter 4 variáveis no corpo: {{1}} nome, {{2}} situação, {{3}} número do pedido, {{4}} detalhe. Sai quando o pagamento é aprovado e a cada mudança de status no painel.
+Segredos `CALLMEBOT_FONE` (ex.: 5547984988380) e `CALLMEBOT_KEY` (a apikey que o bot do CallMeBot manda). Avisa no seu WhatsApp cada pedido pago no site e cada pedido pelo WhatsApp (`POST /pedido-whats`). Sem os segredos nada é enviado. O cliente não recebe WhatsApp automático.
