@@ -833,12 +833,17 @@ async function chatTelegram(env) {
   const d = await fs(env, "/privado/telegram").catch(() => null);
   return d?.fields?.chat?.stringValue || "";
 }
+const salvarChatTg = (env, chat, nome) => fs(env, "/privado/telegram", { method: "PATCH", body: JSON.stringify({ fields: {
+  chat: { stringValue: chat }, nome: { stringValue: nome || "" }, em: { timestampValue: new Date().toISOString() } } }) });
 const paraHtmlTg = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
 async function avisarTelegram(env, texto) {
   if (!env.TELEGRAM_TOKEN) return false;
   const chat = await chatTelegram(env);
   if (!chat) throw new Error("Telegram: falta mandar /start para o bot e testar no painel");
-  const j = await telegramApi(env, "sendMessage", { chat_id: chat, text: paraHtmlTg(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true });
+  const corpo = { text: paraHtmlTg(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true };
+  let j = await telegramApi(env, "sendMessage", { chat_id: chat, ...corpo });
+  const novoId = j.parameters?.migrate_to_chat_id;                       // o grupo virou "supergrupo" e mudou de id
+  if (!j.ok && novoId) { await salvarChatTg(env, String(novoId), "grupo"); j = await telegramApi(env, "sendMessage", { chat_id: novoId, ...corpo }); }
   if (!j.ok) throw new Error(`Telegram: ${j.description || "erro"}`);
   return true;
 }
@@ -856,17 +861,19 @@ async function testeAvisos(req, env) {
   const out = {};
   if (!env.TELEGRAM_TOKEN) out.telegram = { ok: false, motivo: "falta o segredo TELEGRAM_TOKEN no Cloudflare" };
   else try {
-    let chat = await chatTelegram(env);
-    if (!chat) {
-      const up = await telegramApi(env, "getUpdates", { limit: 50 });
+    // procura o chat mais recente que falou com o bot; um grupo (bot adicionado ou /start no grupo) tem preferência
+    let chat = await chatTelegram(env), onde = "";
+    if (!env.TELEGRAM_CHAT_ID) {
+      const up = await telegramApi(env, "getUpdates", { limit: 100 });
       if (!up.ok) throw new Error(up.description || "token inválido");
-      const ult = (up.result || []).map(u => u.message || u.edited_message).filter(m => m?.chat?.type === "private").pop();
-      if (!ult) throw new Error("mande /start para o seu bot no Telegram e teste de novo");
-      chat = String(ult.chat.id);
-      await fs(env, "/privado/telegram", { method: "PATCH", body: JSON.stringify({ fields: { chat: { stringValue: chat }, nome: { stringValue: [ult.chat.first_name, ult.chat.last_name].filter(Boolean).join(" ") }, em: { timestampValue: new Date().toISOString() } } }) });
+      const chats = (up.result || []).map(u => (u.message || u.edited_message || u.my_chat_member || {}).chat).filter(c => c && ["private", "group", "supergroup"].includes(c.type));
+      const esc = chats.filter(c => c.type !== "private").pop() || chats.pop();
+      if (esc && String(esc.id) !== chat) { chat = String(esc.id); await salvarChatTg(env, chat, esc.title || [esc.first_name, esc.last_name].filter(Boolean).join(" ")); }
+      if (esc) onde = esc.type === "private" ? "conversa com você" : `grupo "${esc.title || ""}"`;
+      if (!chat) throw new Error("mande /start para o bot (ou adicione o bot ao grupo e mande /start@nome_do_bot lá) e teste de novo");
     }
     await avisarTelegram(env, msg);
-    out.telegram = { ok: true };
+    out.telegram = { ok: true, ...(onde ? { onde } : {}) };
   } catch (e) { out.telegram = { ok: false, motivo: e.message }; }
   if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) out.whatsapp = { ok: false, motivo: "faltam CALLMEBOT_FONE e CALLMEBOT_KEY no Cloudflare" };
   else try { out.whatsapp = { ok: true, resposta: await avisarDonoWhats(env, msg) }; } catch (e) { out.whatsapp = { ok: false, motivo: e.message }; }

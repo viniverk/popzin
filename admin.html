@@ -1935,7 +1935,7 @@ $("#btnTesteAvisos") && ($("#btnTesteAvisos").onclick = async () => {
   try{
     const r = await fetch(`${api}/teste-avisos`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:"{}"});
     const j = await r.json(); if(j.erro) throw new Error(j.erro);
-    const linha = (n, x) => x ? `${x.ok ? "✅" : "⚠️"} <b>${n}:</b> ${x.ok ? "mensagem enviada" : esc(x.motivo || "erro")}` : "";
+    const linha = (n, x) => x ? `${x.ok ? "✅" : "⚠️"} <b>${n}:</b> ${x.ok ? `mensagem enviada${x.onde ? ` (${esc(x.onde)})` : ""}` : esc(x.motivo || "erro")}` : "";
     out.innerHTML = [linha("Telegram", j.telegram), linha("WhatsApp", j.whatsapp)].filter(Boolean).join("<br>");
   }catch(e){ out.textContent = "⚠️ " + e.message; }
 });
