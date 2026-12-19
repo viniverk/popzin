@@ -708,6 +708,7 @@ async function iniciar(){
   if(!CONFIG.fretes[regiao] && !(regiao === RET && retiradaOn())) regiao = Object.keys(CONFIG.fretes)[0];
   montarTela();
   montarCarrossel();
+  await lerLinkLanc();
   { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `?p=${id}`); abrirProduto(id, true); } }
   render();
   registrarVisita();
@@ -921,7 +922,21 @@ const qtdNoCarrinho = id => Object.entries(carrinho).reduce((s,[k,q]) => s + (le
 /* combo: "a partir de N unidades, R$ X cada" (promoQtd / promoPreco no produto) */
 /* preço de lançamento: 1 unidade por cliente (CPF) no preço promocional; as outras pelo preço "de" (conferido no servidor) */
 const lancLimitado = p => CONFIG.lancLimite !== false && !!p.novo && +p.de > +p.preco;
-const AVISO_LANC = p => `🚀 Preço de lançamento: 1 por cliente. A partir da 2ª unidade, ${brl(+p.de)}.`;
+/* link especial de lançamento (?lanc=código): aquele produto sai no preço de lançamento até N unidades por CPF */
+let LINK_LANC = (() => { const l = ler("popzin_link", null); return l && Date.parse(l.expira) > Date.now() ? l : null; })();
+const limiteLink = id => LINK_LANC && +LINK_LANC.pid === +id && Date.parse(LINK_LANC.expira) > Date.now() ? +LINK_LANC.limite || 1 : 0;
+async function lerLinkLanc(){
+  const cod = (new URLSearchParams(location.search).get("lanc") || "").trim();
+  if(!/^[A-Za-z0-9]{6,32}$/.test(cod) || !crypto?.subtle) return;
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-link:" + cod)))].map(b => b.toString(16).padStart(2,"0")).join("").slice(0,32);
+  const l = (Array.isArray(CONFIG.linksLanc) ? CONFIG.linksLanc : []).find(x => x && x.h === h && Date.parse(x.expira) > Date.now());
+  if(!l){ toast("Este link especial expirou 😕", true); return; }
+  LINK_LANC = {cod, pid:+l.pid, limite: Math.min(50, Math.max(1, +l.limite || 5)), expira: l.expira};
+  salvar("popzin_link", LINK_LANC);
+}
+const AVISO_LANC = p => limiteLink(p.id) > 1
+  ? `🎟️ Link especial: até ${limiteLink(p.id)} unidades no preço de lançamento (até ${new Date(LINK_LANC.expira).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}). Depois, ${brl(+p.de)}.`
+  : `🚀 Preço de lançamento: 1 por cliente. A partir da 2ª unidade, ${brl(+p.de)}.`;
 const temCombo = p => !lancLimitado(p) && !ehMini(p) && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < p.preco;
 const precoBase = (p, qtd) => temCombo(p) && qtd >= +p.promoQtd ? +p.promoPreco : p.preco;
 
@@ -1252,7 +1267,7 @@ function itensNormais(){
     const corObj = corDe(p, cor), ch = c ? precoChav() : 0;
     const tot = qtdNoCarrinho(id), base = precoBase(p, tot), un = base + ch;
     let qLanc = q, qCheio = 0;
-    if(lancLimitado(p)){ if(!(id in cota)) cota[id] = 1; qLanc = Math.min(q, cota[id]); cota[id] -= qLanc; qCheio = q - qLanc; }
+    if(lancLimitado(p)){ if(!(id in cota)) cota[id] = limiteLink(id) || 1; qLanc = Math.min(q, cota[id]); cota[id] -= qLanc; qCheio = q - qLanc; }
     const unCheio = +p.de + ch;
     return {k, p, q, c, cor: corObj?.id || "", corNome: corObj?.nome || "", foto: fotoDe(p, cor), base, combo: base < p.preco, falta: temCombo(p) && tot < +p.promoQtd ? +p.promoQtd - tot : 0,
             un, qLanc, qCheio, unCheio, valor: qLanc * un + qCheio * unCheio}; }).filter(i=>i.p&&i.q>0);
@@ -1513,7 +1528,7 @@ async function gerarPix(){
   $("#ckCorpo").innerHTML = `<div class="ck-pix"><div class="ck-aguarde"><i></i> Gerando o seu Pix…</div></div>`;
   try{
     const r = await fetch(`${API}/pix`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido() })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
     const j = await r.json().catch(() => ({}));
     if(!r.ok) throw new Error(j.erro || "Não foi possível gerar o Pix.");
     salvar("popzin_ultimo_pedido", {id:j.id, t:j.token});
@@ -1532,7 +1547,7 @@ async function cotarLancamento(){
   if(!API || !itensCarrinho().some(i => lancLimitado(i.p))) return;
   try{
     const r = await fetch(`${API}/cotacao`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido() })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
     if(r.ok) ckCot = await r.json();
   }catch(e){}
 }
@@ -1625,7 +1640,7 @@ async function telaCartao(){
           if(tsTok === ""){ $("#ckErroCartao").innerHTML = `<div class="ck-erro">Aguarde a verificação de segurança (logo acima do formulário) e clique em Pagar de novo.</div>`; return reject(); }
           try{
             const r = await fetch(`${API}/cartao`, {method:"POST", headers:{"Content-Type":"application/json"},
-              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
+              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
             resetTurnstile();
             const j = await r.json().catch(() => ({}));
             if(!r.ok) throw new Error(j.erro || "Pagamento não aprovado.");
@@ -1676,7 +1691,7 @@ function resumo(){
   const gratis = ret || sub >= CONFIG.freteGratisAcima, frete = gratis ? 0 : (+CONFIG.fretes[reg] || 0);
   $("#ckResumo").innerHTML = `
     ${itens.map(i => `<div class="linha"><span>${i.q}× ${escH(i.p.nome)}${i.corNome?` (${escH(i.corNome)})`:""}${i.p.encomenda?" 🛠️":""}${i.c?" 🔑":""}</span><span>${brl(i.valor)}</span></div>`).join("")}
-    ${itens.some(i => lancLimitado(i.p)) ? `<div class="linha" style="color:var(--suave);font-size:.8rem"><span>🚀 Preço de lançamento: 1 unidade por CPF. Se você já comprou o item antes, ele sai pelo preço cheio.</span></div>` : ""}
+    ${itens.some(i => lancLimitado(i.p)) ? `<div class="linha" style="color:var(--suave);font-size:.8rem"><span>🚀 Preço de lançamento: ${itens.some(i => limiteLink(i.p.id) > 1) ? `até ${Math.max(...itens.map(i => limiteLink(i.p.id)))} unidades do produto do link especial e 1 dos outros` : "1 unidade"} por CPF. Se você já comprou o item antes, ele sai pelo preço cheio.</span></div>` : ""}
     <div class="linha"><span>${ret ? "🏪 Retirada pessoalmente" : `Frete ${uf ? `(${escH(reg)})` : "(informe o CEP)"}`}</span><span>${gratis ? "Grátis" : brl(frete)}</span></div>
     <div class="linha pix"><span>Desconto Pix (${Math.round(CONFIG.descontoPix*100)}% nos produtos)</span><span>− ${brl(sub*CONFIG.descontoPix)}</span></div>
     <div class="linha total"><b>Total no Pix</b><b>${brl(pixDe(sub)+frete)}</b></div>

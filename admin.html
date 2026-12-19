@@ -351,6 +351,17 @@
             <label>Selo nos produtos da campanha<input id="cLancSelo" maxlength="24" placeholder="🚀 LANÇAMENTO — ex.: 🎄 NATAL, 🖤 BLACK FRIDAY"></label>
             <label class="full chk"><input type="checkbox" id="cLancLimite" style="width:auto;margin-top:3px"> <span>🚀 Preço de lançamento: só 1 unidade de cada por cliente (CPF)<br><small style="font-weight:600;color:var(--suave)">Vale para produtos marcados como 🚀 Lançamento que têm preço "de". A 2ª unidade em diante (no mesmo pedido ou em outra compra do mesmo CPF) sai pelo preço "de".</small></span></label>
           </div>
+          <div class="caixa-combo" style="margin-top:10px">
+            <b>🎟️ Link especial de lançamento</b>
+            <small style="display:block;color:var(--suave);margin:2px 0 8px">Um link temporário em que um produto de lançamento sai no preço de lançamento até N unidades por CPF (em vez de 1). Quem não tem o link continua com 1. Gera e salva na hora.</small>
+            <div class="grid2">
+              <label>Produto<select id="llProd"></select></label>
+              <label>Unidades por CPF no preço de lançamento<input id="llLimite" type="number" min="2" max="50" value="5"></label>
+              <label>Válido até<input id="llExpira" type="datetime-local"></label>
+              <label style="align-self:end"><button type="button" class="btn" id="llGerar">🎟️ Gerar link</button></label>
+            </div>
+            <div id="llLista" style="margin-top:8px;display:grid;gap:6px"></div>
+          </div>
         </div>
         <div class="sec-loja">
           <h4>🎁 Combo Mini Pop</h4>
@@ -1708,7 +1719,7 @@ function preencherLoja(){
   $("#cLoja").value = loja.loja||""; $("#cWhats").value = loja.whatsapp||""; $("#cFreteGratis").value = loja.freteGratisAcima ?? 120;
   $("#cPix").value = Math.round((loja.descontoPix||0)*1000)/10; $("#cVip").value = loja.linkGrupoVip||""; $("#cInsta").value = loja.instagram||"";
   $("#cChav").value = loja.precoChaveiro ?? 1; $("#cPrazo").value = loja.prazoEncomenda || ""; montarBanners(loja.banners); { const m = ["mostrar","borrar","esconder"].includes(loja.modoPrecos) ? loja.modoPrecos : (loja.precosOcultos ? "esconder" : "mostrar");
-    $({mostrar:"#cPrecosMostrar", borrar:"#cPrecosBorrar", esconder:"#cPrecosEsconder"}[m]).checked = true; } montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cLancLimite").checked = loja.lancLimite !== false;
+    $({mostrar:"#cPrecosMostrar", borrar:"#cPrecosBorrar", esconder:"#cPrecosEsconder"}[m]).checked = true; } montarDepos(loja.depoimentos); $("#cSobre").value = loja.sobre || ""; $("#cRetAtiva").checked = !!loja.retiradaAtiva; $("#cRetLocal").value = loja.retiradaLocal || ""; $("#cNomePix").value = loja.nomePix || ""; $("#cLancNome").value = loja.lancNome || ""; $("#cLancSelo").value = loja.lancSelo || ""; $("#cLancLimite").checked = loja.lancLimite !== false; montarLinksLanc();
   { const cb = loja.comboMini || {}, ts = tiposLoja();
     const sug = cb.tipo || (ts.find(t => /mini/i.test(t.nome + " " + t.id)) || {}).id || "";
     $("#cCbTipo").innerHTML = `<option value="">— escolha —</option>` + ts.map(t => `<option value="${esc(t.id)}">${esc(`${t.emoji||""} ${t.nome}`.trim())}</option>`).join("");
@@ -1802,6 +1813,43 @@ function lerDepos(){
 $("#btnAddDepo").onclick = () => { caixaDepo({}); document.querySelector("#depos .depo-caixa:last-child .d-txt")?.focus(); };
 $("#btnAddBanner").onclick = () => { caixaBanner({}); document.querySelector("#banners .banner-caixa:last-child .b-img")?.focus(); };
 
+/* ---------- links especiais de lançamento (loja.linksLanc: só o "hash" do código fica salvo; o link completo fica guardado neste navegador) */
+const hashLink = async cod => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-link:" + cod)))].map(b => b.toString(16).padStart(2,"0")).join("").slice(0,32);
+const linksGuardados = () => { try{ return JSON.parse(localStorage.getItem("popzin_links_lanc")) || {}; }catch(e){ return {}; } };
+function montarLinksLanc(){
+  const sel = $("#llProd"); if(!sel) return;
+  const lancs = produtos.filter(p => p.novo && +p.de > +p.preco && p.ativo !== false);
+  sel.innerHTML = lancs.length ? lancs.map(p => `<option value="${p.id}">${esc(p.nome)} — ${brl(+p.preco)} (de ${brl(+p.de)})</option>`).join("") : `<option value="">Nenhum produto de lançamento com preço "de"</option>`;
+  if(!$("#llExpira").value){ const d = new Date(Date.now() + 3*864e5); d.setHours(23,59,0,0); $("#llExpira").value = new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,16); }
+  const guard = linksGuardados(), agora = Date.now();
+  const ls = (Array.isArray(loja.linksLanc) ? loja.linksLanc : []);
+  $("#llLista").innerHTML = ls.length ? ls.map(l => { const p = produtos.find(x => +x.id === +l.pid), url = guard[l.h], venc = Date.parse(l.expira) <= agora;
+    return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--borda,#e6e1f5);border-radius:10px;padding:6px 8px;${venc?"opacity:.55":""}">
+      <span style="flex:1;min-width:180px;font-size:.85rem"><b>${esc(p?.nome || "Produto " + l.pid)}</b> · até ${+l.limite} un. · ${venc ? "expirado" : "válido até " + new Date(l.expira).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
+      ${url ? `<br><small style="word-break:break-all;color:var(--suave)">${esc(url)}</small>` : `<br><small style="color:var(--suave)">link criado em outro aparelho</small>`}</span>
+      ${url && !venc ? `<button type="button" class="btn sec" style="padding:4px 10px;font-size:.8rem" data-llcopiar="${esc(url)}">📋 Copiar</button>` : ""}
+      <button type="button" class="btn sec" style="padding:4px 10px;font-size:.8rem" data-llapagar="${esc(l.h)}">🗑️ ${venc ? "Remover" : "Desativar"}</button></div>`; }).join("") : "";
+}
+$("#llGerar") && ($("#llGerar").onclick = async () => {
+  const pid = +$("#llProd").value, limite = Math.min(50, Math.max(2, +$("#llLimite").value || 5)), exp = new Date($("#llExpira").value);
+  if(!pid) return toast("Escolha um produto de lançamento.", true);
+  if(!(exp > new Date())) return toast("A validade tem que ser no futuro.", true);
+  const cod = [...crypto.getRandomValues(new Uint8Array(9))].map(b => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+  const h = await hashLink(cod), url = `https://popzin.com.br/?p=${pid}&lanc=${cod}`;
+  const agora = Date.now();
+  loja = {...loja, linksLanc: [...(Array.isArray(loja.linksLanc) ? loja.linksLanc : []).filter(l => Date.parse(l.expira) > agora - 30*864e5), {h, pid, limite, expira: exp.toISOString(), criado: new Date().toISOString()}]};
+  try{ await BD.salvarLoja(loja); }catch(err){ return toast(err.message, true); }
+  const g = linksGuardados(); g[h] = url; try{ localStorage.setItem("popzin_links_lanc", JSON.stringify(g)); }catch(e){}
+  montarLinksLanc();
+  try{ await navigator.clipboard.writeText(url); toast("Link gerado e copiado ✅"); }catch(e){ toast("Link gerado ✅ — copie na lista abaixo"); }
+});
+$("#llLista") && ($("#llLista").onclick = async e => {
+  const c = e.target.closest("[data-llcopiar]"); if(c){ try{ await navigator.clipboard.writeText(c.dataset.llcopiar); toast("Link copiado ✅"); }catch(err){ toast("Não consegui copiar — selecione o link e copie", true); } return; }
+  const a = e.target.closest("[data-llapagar]"); if(!a) return;
+  if(!confirm("Desativar este link? Quem abrir depois volta a ter só 1 no preço de lançamento.")) return;
+  loja = {...loja, linksLanc: (loja.linksLanc || []).filter(l => l.h !== a.dataset.llapagar)};
+  try{ await BD.salvarLoja(loja); montarLinksLanc(); toast("Link desativado ✅"); }catch(err){ toast(err.message, true); }
+});
 $("#btnSalvarLoja").onclick = async () => {
   const b = $("#btnSalvarLoja"); b.disabled = true;
   const fretes = {};

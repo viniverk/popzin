@@ -206,8 +206,40 @@ async function lancUsados(env, cpf, itens, produtos, cfg) {
   await Promise.all(ids.map(async id => { if (await fs(env, `/usoLanc/${await idUsoLanc(cpf, id)}`).catch(() => null)) usados.add(id); }));
   return usados;
 }
+/* Link especial de lançamento (painel → Loja → Campanha): config.linksLanc = [{h, pid, limite, expira}],
+   h = SHA-256 do código que vai no link (?lanc=…). Com o código válido, aquele produto sai no preço de lançamento
+   até "limite" unidades por CPF (somando as compras feitas pelo link), em vez de 1. */
+const hashLink = async cod => hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-link:" + String(cod || "").trim()))).slice(0, 32);
+const idUsoLink = async (cpf, pid, h) => "k" + hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`popzin-linklanc:${String(cpf).replace(/\D/g, "")}:${+pid}:${h}`))).slice(0, 40);
+async function infoLanc(env, cpf, itens, produtos, cfg, cod) {
+  const usados = await lancUsados(env, cpf, itens, produtos, cfg), extra = {};
+  let link = null;
+  if (cod && /^[A-Za-z0-9]{6,32}$/.test(String(cod))) {
+    const h = await hashLink(cod);
+    const l = (Array.isArray(cfg.linksLanc) ? cfg.linksLanc : []).find(x => x && x.h === h && Date.parse(x.expira) > Date.now());
+    const p = l && produtos.find(x => +x.id === +l.pid);
+    if (p && lancLimitado(p, cfg) && (itens || []).some(i => +i.id === +l.pid)) {
+      const uso = await fs(env, `/usoLancLink/${await idUsoLink(cpf, l.pid, h)}`).catch(() => null);
+      const ja = +(uso?.fields?.q?.integerValue || 0);
+      const limite = Math.min(50, Math.max(1, +l.limite || 5));
+      extra[+l.pid] = Math.max(limite - ja, 0);
+      link = { h, pid: +l.pid };
+    }
+  }
+  return { usados, extra, link };
+}
 async function registrarUsoLanc(env, dados) {
   const cpf = dados.cliente?.cpf; if (!cpf) return;
+  const lk = dados.lancLink;
+  if (lk?.h) {
+    const q = (dados.itens || []).filter(i => i.lanc && +i.id === +lk.pid).reduce((s, i) => s + (+i.q || 0), 0);
+    if (q > 0) {
+      const caminho = `/usoLancLink/${await idUsoLink(cpf, lk.pid, lk.h)}`;
+      const uso = await fs(env, caminho).catch(() => null);
+      await fs(env, caminho, { method: "PATCH", body: JSON.stringify({ fields: { q: { integerValue: String(+(uso?.fields?.q?.integerValue || 0) + q) }, pedido: { stringValue: dados.id }, em: { timestampValue: new Date().toISOString() } } }) })
+        .catch(e => console.error("usoLancLink", dados.id, e.message));
+    }
+  }
   for (const id of new Set((dados.itens || []).filter(i => i.lanc).map(i => +i.id)))
     await fs(env, `/usoLanc/${await idUsoLanc(cpf, id)}`, { method: "PATCH", body: JSON.stringify({ fields: { pedido: { stringValue: dados.id }, em: { timestampValue: new Date().toISOString() } } }) })
       .catch(e => console.error("usoLanc", dados.id, e.message));
@@ -220,7 +252,8 @@ const tipoDesligado = (cfg, p) => (Array.isArray(cfg.tipos) ? cfg.tipos : []).so
 const comboCfg = cfg => { const c = cfg.comboMini || {};
   return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: so(c.nome, 40) || "Combo Mini Pop" }; };
 
-function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado = new Set()) {
+function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lanc = {}) {
+  const lancJaUsado = lanc.usados || new Set(), lancExtra = lanc.extra || {};
   if (cfg.precosOcultos || cfg.modoPrecos === "borrar" || cfg.modoPrecos === "esconder") throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
   if (!Array.isArray(itensPedidosBrutos) || !itensPedidosBrutos.length) throw erroPublico("Carrinho vazio.");
   const precoChav = +(cfg.precoChaveiro ?? 1) || 0;
@@ -255,7 +288,7 @@ function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado =
     const combo = !limitado && +p.promoQtd >= 2 && +p.promoPreco > 0 && +p.promoPreco < +p.preco && total >= +p.promoQtd;
     const chav = !!it.chaveiro && precoChav > 0 && !p.semChaveiro;
     const un = r2((combo ? +p.promoPreco : +p.preco) + (chav ? precoChav : 0));
-    if (limitado && !(+p.id in cotaLanc)) cotaLanc[+p.id] = lancJaUsado.has(+p.id) ? 0 : 1;
+    if (limitado && !(+p.id in cotaLanc)) cotaLanc[+p.id] = +p.id in lancExtra ? Math.max(lancExtra[+p.id], lancJaUsado.has(+p.id) ? 0 : 1) : lancJaUsado.has(+p.id) ? 0 : 1;
     const qLanc = limitado ? Math.min(q, cotaLanc[+p.id]) : q, qCheio = q - qLanc;
     if (limitado) cotaLanc[+p.id] -= qLanc;
     // variação de cor (opcional): precisa existir no produto e não estar esgotada
@@ -310,7 +343,8 @@ function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lancJaUsado =
   const total = r2(sub + frete);
   const totalPix = r2(sub * (1 - desconto) + frete);
   if (totalPix <= 0 || totalPix > 5000) throw erroPublico("Valor do pedido inválido.");
-  return { itens, qtd: itens.reduce((s, i) => s + i.q, 0), sub, frete, freteGratis, regiao, total, totalPix, descontoPix: desconto };
+  const usouLink = lanc.link && itens.some(i => i.lanc && i.id === lanc.link.pid);
+  return { itens, qtd: itens.reduce((s, i) => s + i.q, 0), sub, frete, freteGratis, regiao, total, totalPix, descontoPix: desconto, ...(usouLink ? { lancLink: lanc.link } : {}) };
 }
 
 /* ------------------------------------------------------- Mercado Pago */
@@ -359,7 +393,7 @@ async function cotacao(req, env) {
   const [produtos, cfg] = await Promise.all([listarProdutos(env), lerConfig(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await infoLanc(env, cliente.cpf, b.itens, produtos, cfg, b.lancCod));
   return { total: calc.total, totalPix: calc.totalPix, sub: calc.sub, frete: calc.frete,
            itens: calc.itens.map(i => ({ id: i.id, nome: i.nome, q: i.q, un: i.un, ...(i.cheio ? { cheio: true } : {}), ...(i.jaComprou ? { jaComprou: true } : {}) })) };
 }
@@ -425,7 +459,7 @@ async function criarPix(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await infoLanc(env, cliente.cpf, b.itens, produtos, cfg, b.lancCod));
 
   const id = "pz" + Date.now().toString(36) + hex(2);
   const token = hex(12);
@@ -478,7 +512,7 @@ async function pagarCartao(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
-  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await lancUsados(env, cliente.cpf, b.itens, produtos, cfg));
+  const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await infoLanc(env, cliente.cpf, b.itens, produtos, cfg, b.lancCod));
   const total = calc.total;                                    // cartão: sem o desconto do Pix
   const maxParc = Math.max(1, Math.min(12, +cfg.maxParcelas || 6));
   const parcelas = Math.max(1, Math.min(maxParc, Math.floor(+b.cartao.installments || 1)));
