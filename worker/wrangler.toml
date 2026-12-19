@@ -1,10 +1,12 @@
 # Configuração do servidor de pagamentos (Cloudflare Worker "popzin-api").
 # Publicado automaticamente pelo Cloudflare Workers Builds a cada push neste repositório.
-# Os segredos (MP_ACCESS_TOKEN, FIREBASE_SA, RESEND_API_KEY, TURNSTILE_SECRET, AVISO_EMAIL e MP_WEBHOOK_SECRET) ficam só no painel do Cloudflare, nunca aqui.
+# Os segredos (MP_ACCESS_TOKEN, FIREBASE_SA, RESEND_API_KEY, TURNSTILE_SECRET, AVISO_EMAIL, MP_WEBHOOK_SECRET, CALLMEBOT_FONE e CALLMEBOT_KEY) ficam só no painel do Cloudflare, nunca aqui.
 name = "popzin-api"
 main = "worker.js"
 compatibility_date = "2025-01-01"
 workers_dev = true
+# mantém as variáveis criadas no painel do Cloudflare a cada publicação (senão uma variável do tipo "Texto" some no próximo deploy)
+keep_vars = true
 
 [vars]
 FIREBASE_PROJECT = "popzin"
