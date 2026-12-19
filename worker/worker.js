@@ -7,7 +7,8 @@
      GET  /pedido/:id?t=  status do pedido para o cliente (link secreto)
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
-     POST /notificar      painel avisa mudança de status → e-mail ao cliente
+     POST /notificar      painel avisa mudança de status → e-mail e WhatsApp ao cliente
+     POST /pedido-whats   site avisa que entrou um pedido pelo WhatsApp → WhatsApp para a loja
      (cron)               a cada 5 min: expira pedidos não pagos
 
    Variáveis (Cloudflare → Worker → Settings → Variables and Secrets):
@@ -40,6 +41,8 @@ export default {
         return json(await entrarEspera(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/buscar") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await buscarPedido(req, env), 200, cors); }
+      if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
+        return json(await pedidoWhats(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
       if (url.pathname === "/webhook") {
         if (!(await assinaturaValida(req, url, env))) return new Response("assinatura inválida", { status: 401 });
@@ -177,7 +180,7 @@ function camposPedido(dados, status, extra = {}) {
 /* grava o pedido só se ninguém mexeu nele desde a leitura (evita contar duas vezes) */
 async function gravarPedidoSe(env, ped, dados, status) {
   const campos = camposPedido(dados, status, ped.doc.fields.expira ? { expira: ped.doc.fields.expira } : {});
-  for (const k of ["mpId", "token"]) if (ped.doc.fields[k]) campos[k] = ped.doc.fields[k];
+  for (const k of ["mpId", "token", "criado"]) if (ped.doc.fields[k]) campos[k] = ped.doc.fields[k];
   const id = ped.doc.name.split("/").pop();
   try {
     await fs(env, `/pedidos/${id}?currentDocument.updateTime=${encodeURIComponent(ped.doc.updateTime)}`, { method: "PATCH", body: JSON.stringify({ fields: campos }) });
@@ -606,9 +609,13 @@ async function aplicarPagamento(env, ped, pg) {
                   historico: [...(ped.dados.historico || []), { status: "pago", em: agora }] };
   const chaveEmail = chaveEmailDe("pago", dados);
   dados.emails = { ...(dados.emails || {}), [chaveEmail]: agora };
+  const querWa = waOk(env) && !!telWa(dados.cliente?.telefone);
+  if (querWa) dados.whats = { ...(dados.whats || {}), [chaveEmail]: agora };
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
+  if (querWa) try { await enviarWhatsCliente(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("whats pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
+  try { await avisarDonoWhats(env, textoDonoPago(dados)); } catch (e) { console.error("whats dono", dados.id, e.message); }
   await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
   // baixa de estoque e soma de vendidos
   const produtos = await listarProdutos(env);
@@ -731,14 +738,78 @@ async function notificar(req, env) {
   for (let tentativa = 0; tentativa < 2; tentativa++) {
     const ped = await lerPedido(env, id);
     if (!ped) throw erroPublico("Pedido não encontrado.", 404);
-    const d = ped.dados, status = ped.status, chave = chaveEmailDe(status, d);
-    if (!TEXTOS[status] || !d.cliente?.email) return { enviado: false, motivo: "sem e-mail para este status" };
-    if ((d.emails || {})[chave]) return { enviado: false, motivo: "já enviado" };
-    if (!env.RESEND_API_KEY) return { enviado: false, motivo: "e-mail não configurado" };
-    const novo = { ...d, emails: { ...(d.emails || {}), [chave]: new Date().toISOString() } };
+    const d = { id, ...ped.dados }, status = ped.status, chave = chaveEmailDe(status, d), token = ped.doc.fields.token?.stringValue;
+    if (!TEXTOS[status]) return { enviado: false, motivo: "sem aviso para este status" };
+    const querEmail = !!(env.RESEND_API_KEY && d.cliente?.email && token && !(d.emails || {})[chave]);
+    const querWa = !!(waOk(env) && telWa(d.cliente?.telefone) && !(d.whats || {})[chave]);
+    if (!querEmail && !querWa) return { enviado: false, motivo: "nada a enviar" };
+    const agora = new Date().toISOString();
+    const novo = { ...d };
+    if (querEmail) novo.emails = { ...(d.emails || {}), [chave]: agora };
+    if (querWa) novo.whats = { ...(d.whats || {}), [chave]: agora };
     if (!(await gravarPedidoSe(env, ped, novo, status))) continue;            // mudou no meio: tenta de novo
-    await enviarEmailStatus(env, novo, ped.doc.fields.token?.stringValue, status);
-    return { enviado: true, para: d.cliente.email.replace(/^(.).*(@.*)$/, "$1***$2") };
+    let email = false, wa = false;
+    if (querEmail) try { email = await enviarEmailStatus(env, novo, token, status); } catch (e) { console.error("email status", id, e.message); }
+    if (querWa) try { wa = await enviarWhatsCliente(env, novo, token, status); } catch (e) { console.error("whats status", id, e.message); }
+    return { enviado: email || wa, para: email ? d.cliente.email.replace(/^(.).*(@.*)$/, "$1***$2") : "", whats: wa };
   }
   return { enviado: false, motivo: "tente de novo" };
+}
+
+/* ---------------------------------------------------- WhatsApp
+   Cliente: API oficial do WhatsApp (Meta). Segredos WA_TOKEN e WA_PHONE_ID; modelo aprovado
+   WA_TEMPLATE (padrão "status_pedido", pt_BR) com 4 variáveis: nome, situação, nº do pedido, detalhe.
+   Loja: CallMeBot (grátis, só para o próprio número). Segredos CALLMEBOT_FONE e CALLMEBOT_KEY. */
+const waOk = env => !!(env.WA_TOKEN && env.WA_PHONE_ID);
+const telWa = t => { const d = String(t || "").replace(/\D/g, ""); return /^55\d{10,11}$/.test(d) ? d : /^\d{10,11}$/.test(d) ? "55" + d : ""; };
+const limpaParam = t => String(t || "").replace(/[\r\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim().slice(0, 900) || "-";
+async function enviarWhatsCliente(env, d, token, status) {
+  const para = telWa(d.cliente?.telefone);
+  if (!waOk(env) || !para || !TEXTOS[status]) return false;
+  const [titulo, texto] = textosDe(status, d);
+  const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/+$/, "");
+  let detalhe = texto.replace("é só responder este e-mail ou falar com a gente pelo WhatsApp", "é só responder esta mensagem");
+  if (status === "enviado" && d.rastreio) detalhe += ` Código de rastreio: ${d.rastreio}.`;
+  if (token) detalhe += ` Acompanhe: ${site}/pedido.html?id=${encodeURIComponent(d.id)}&t=${encodeURIComponent(token)}`;
+  const nome = (d.cliente?.nome || "").trim().split(/\s+/)[0] || "cliente";
+  const r = await fetch(`https://graph.facebook.com/${env.WA_VERSAO || "v21.0"}/${env.WA_PHONE_ID}/messages`, {
+    method: "POST", headers: { Authorization: `Bearer ${env.WA_TOKEN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: para, type: "template",
+      template: { name: env.WA_TEMPLATE || "status_pedido", language: { code: env.WA_IDIOMA || "pt_BR" },
+        components: [{ type: "body", parameters: [nome, titulo, String(d.numero || d.id).toUpperCase(), detalhe].map(t => ({ type: "text", text: limpaParam(t) })) }] } }),
+  });
+  if (!r.ok) throw new Error(`WhatsApp ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return true;
+}
+async function avisarDonoWhats(env, texto) {
+  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return false;
+  const fone = "+" + String(env.CALLMEBOT_FONE).replace(/\D/g, "");
+  const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(fone)}&text=${encodeURIComponent(texto.slice(0, 1500))}&apikey=${encodeURIComponent(env.CALLMEBOT_KEY)}`);
+  if (!r.ok) throw new Error(`CallMeBot ${r.status}`);
+  return true;
+}
+const itensTexto = d => (d.itens || []).map(i => `• ${i.q}x ${i.nome}${i.cor ? ` (${i.cor})` : ""}${i.chaveiro ? " + chaveiro" : ""}`).join("\n");
+function textoDonoPago(d) {
+  const c = d.cliente || {};
+  const forma = d.pagamento === "cartao" ? "Cartão" : "Pix";
+  const ent = d.entrega === "retirada" ? "🏪 RETIRADA" : `🚚 ${c.cidade || ""}/${c.uf || ""}`;
+  return `🎉 *Novo pedido pago!*\nPedido ${String(d.id).toUpperCase()} · ${forma} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || ""} · ${c.telefone || ""}\n${ent}${d.obs ? `\n📝 ${d.obs}` : ""}`;
+}
+/* o site avisa que um cliente clicou em "pedir pelo WhatsApp": manda o resumo para a loja (uma vez) */
+async function pedidoWhats(req, env) {
+  const { id } = await req.json().catch(() => ({}));
+  if (!/^pzw[a-z0-9]{6,20}$/.test(id || "")) throw erroPublico("Requisição inválida.");
+  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) return { ok: true };
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    const ped = await lerPedido(env, id);
+    if (!ped) { await new Promise(r => setTimeout(r, 1500)); continue; }         // o site ainda está gravando
+    const d = ped.dados;
+    if (d.avisoLoja || ped.status !== "novo") return { ok: true };
+    if (Date.now() - Date.parse(ped.doc.fields.criado?.timestampValue || 0) > 15 * 60e3) return { ok: true };
+    if (!(await gravarPedidoSe(env, ped, { ...d, avisoLoja: new Date().toISOString() }, "novo"))) continue;
+    const c = d.cliente || {};
+    await avisarDonoWhats(env, `💬 *Pedido pelo WhatsApp*\nPedido ${id.toUpperCase()} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}\n${d.regiao || ""}${d.obs ? `\n📝 ${d.obs}` : ""}\n(o cliente pode ainda não ter enviado a mensagem)`);
+    return { ok: true };
+  }
+  return { ok: true };
 }

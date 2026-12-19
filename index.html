@@ -1328,7 +1328,10 @@ function atualizaCarrinho(){
       return [...(qLanc ? [{...b, q:qLanc, un:+un.toFixed(2)}] : []), ...(qCheio ? [{...b, nome:b.nome + " (preço cheio)", q:qCheio, un:+unCheio.toFixed(2), combo:false}] : [])]; }),
     qtd: itens.reduce((s,i)=>s+i.q,0), sub:+sub.toFixed(2), frete, total:+total.toFixed(2), totalPix:+(pixDe(sub)+frete).toFixed(2),
     regiao: ret ? "Retirada pessoalmente" : regiao, freteGratis: gratis, ...(ret ? {entrega:"retirada"} : {}), obs: $("#obs").value.trim().slice(0,300)
-  }, numZap); };
+  }, numZap);
+    if(!ehLojista()){ const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+      if(api) setTimeout(() => fetch(`${api}/pedido-whats`, {method:"POST", keepalive:true, headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:numZap})}).catch(()=>{}), 1500); }
+  };
   $("#limpar").onclick = () => { carrinho={}; salvar("popzin_carrinho",carrinho); atualizaCarrinho(); };
 }
 /* barra flutuante: quanto falta para o frete grátis (aparece com o carrinho fechado) */
