@@ -274,7 +274,8 @@
       <div class="cartao larga"><h3>📍 De onde vêm as visitas</h3><div id="vOrigens"></div></div>
       <div class="cartao larga">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
-          <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></div>
+          <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroAnd" title="Filtrar por andamento" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
+          <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></span></div>
         <div class="ajuda">Marque o andamento de cada pedido. O <b>faturamento</b> conta só os marcados como <b>pago</b> ou <b>enviado</b>.</div>
         <div id="vPedidos" style="overflow-x:auto"></div>
       </div>
@@ -1493,6 +1494,7 @@ function resumoGeral(){
   if(tp.length) L.push(``, `🏆 *Mais vendidos*`, ...tp.map(([n,q], k) => `${k+1}. ${n} — ${q} un.`));
   return L.join("\n");
 }
+$("#vFiltroAnd").onchange = () => { filtPed = $("#vFiltroAnd").value; desenharVendas(); };
 $("#vResumoGrupo").onclick = async () => {
   if(!vendasCache) return toast("Carregando os pedidos… tente de novo em instantes.", true);
   const txt = resumoGeral();
@@ -1509,7 +1511,10 @@ function rankHTML(pares, fmt = v => v){
   return `<div class="rank">${pares.slice(0,8).map(([n,v]) => `<span>${esc(n)}</span><b>${fmt(v)}</b><div class="bar"><i style="width:${v/max*100}%"></i></div>`).join("")}</div>`;
 }
 /* ordenação da tabela de pedidos (clique no título da coluna; clicar de novo inverte) */
-let ordPed = {col:"quando", dir:"desc"};
+let ordPed = {col:"quando", dir:"desc"}, filtPed = "";
+const NOMES_AND = {abertos:"⏳ Em aberto (pago + em preparo)", novo:"🟡 Novo (WhatsApp)", aguardando:"⏳ Aguardando Pix", pago:"✅ Pago", preparo:"🛠️ Em preparo",
+  enviado:"📦 Enviado / pronto p/ retirar", entregue:"🏠 Entregue / retirado", expirado:"⌛ Expirado", cancelado:"✖️ Cancelado"};
+const passaFiltroPed = p => !filtPed || (filtPed === "abertos" ? ["pago","preparo"].includes(p.status) : p.status === filtPed);
 const ORDEM_STATUS = ["novo","aguardando","pago","preparo","enviado","entregue","expirado","cancelado"];
 function ordenarPedidos(lista){
   const val = {
@@ -1605,10 +1610,14 @@ function desenharVendas(){
 
   // pedidos
   const fila = pedidos.filter(p => p.status === "pago").length;
+  { const cont = st => st === "abertos" ? pedidos.filter(p => ["pago","preparo"].includes(p.status)).length : pedidos.filter(p => p.status === st).length;
+    $("#vFiltroAnd").innerHTML = `<option value="">Todos os andamentos (${pedidos.length})</option>` +
+      Object.entries(NOMES_AND).filter(([k]) => k === "abertos" || cont(k) || k === filtPed).map(([k,t]) => `<option value="${k}" ${k === filtPed ? "selected" : ""}>${t} (${cont(k)})</option>`).join(""); }
+  const pedidosVis = pedidos.filter(passaFiltroPed);
   $("#vPedidos").innerHTML = (fila ? `<div class="msg ok" style="margin-bottom:10px">✅ ${fila} pedido(s) pago(s) esperando preparo.</div>` : "") +
-    (pedidos.length ? `<table><thead><tr>${[["quando","Quando"],["cliente","Cliente"],["itens","Itens"],["total","Total"],["andamento","Andamento"]].map(([k,t]) =>
+    (pedidosVis.length ? `<table><thead><tr>${[["quando","Quando"],["cliente","Cliente"],["itens","Itens"],["total","Total"],["andamento","Andamento"]].map(([k,t]) =>
       `<th class="ord ${ordPed.col === k ? ordPed.dir : ""}" data-ordped="${k}" title="Ordenar por ${t.toLowerCase()}">${t}</th>`).join("")}</tr></thead><tbody>${
-    ordenarPedidos(pedidos).map(p => { const c = p.cliente || {}; return `<tr>
+    ordenarPedidos(pedidosVis).map(p => { const c = p.cliente || {}; return `<tr>
       <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : `💬 WhatsApp${/^pzw/i.test(p.id||"") ? `<br>${esc(String(p.id).toUpperCase())}` : ""}`}</small></td>
       <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a> <button type="button" data-editartel="${esc(p.id)}" title="Corrigir o WhatsApp do cliente" style="border:0;background:none;cursor:pointer;padding:0 2px;font-size:.85rem">✏️</button>
           ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
@@ -1618,7 +1627,7 @@ function desenharVendas(){
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
         ${telZap(c.telefone) ? `<div style="margin-top:6px"><a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(resumoPedido(p))}" title="Abre o seu WhatsApp com o resumo pronto para enviar">📤 Enviar resumo</a></div>` : ""}
         ${p.origem==="site" && p.entrega !== "retirada" && ["enviado","entregue"].includes(p.status) ? `<div style="margin-top:6px;display:flex;gap:4px"><input class="st" style="width:120px" placeholder="rastreio" value="${esc(p.rastreio||"")}" data-rastreio="${p.id}"><button class="btn sec" style="padding:4px 8px;font-size:.8rem" data-salvarrastreio="${p.id}">ok</button></div>` : ""}</td>
-    </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">Nenhum pedido no período.</div>`);
+    </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">${filtPed && pedidos.length ? "Nenhum pedido com esse andamento no período." : "Nenhum pedido no período."}</div>`);
 }
 const telZap = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11 ? "55" + d : ""; };
 /* texto do resumo que vai para o WhatsApp do cliente (abre no seu WhatsApp; você confere e envia) */
