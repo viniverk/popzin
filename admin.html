@@ -1508,7 +1508,10 @@ async function relatorioPreparo(){
   // cada linha física a separar: combos viram as peças de dentro
   const pecas = p => { const out = []; (p.itens||[]).forEach(i => {
     if(Array.isArray(i.componentes)) i.componentes.forEach(c => out.push({nome: c.nome, cor: c.cor || "", q: 1, chaveiro: false, brinde: !!c.brinde, combo: true}));
-    else out.push({nome: limpa(String(i.nome).split(" — ")[0]), cor: i.cor || "", q: +i.q || 1, chaveiro: !!i.chaveiro, encomenda: !!i.encomenda}); }); return out; };
+    else out.push({nome: limpa(String(i.nome).split(" — ")[0]), cor: i.cor || "", q: +i.q || 1, chaveiro: !!i.chaveiro, encomenda: !!i.encomenda}); });
+    // junta linhas iguais (ex.: 1 no preço de lançamento + 1 no preço cheio = 2× o mesmo bichinho)
+    const m = new Map(); out.forEach(x => { const k = [x.nome, x.cor, x.chaveiro, x.brinde, x.encomenda].join("|"); if(m.has(k)) m.get(k).q += x.q; else m.set(k, {...x}); });
+    return [...m.values()]; };
   const soma = {}; abertos.forEach(p => pecas(p).forEach(x => { const k = `${x.nome}|${x.cor}`; const o = soma[k] ||= {nome:x.nome, cor:x.cor, q:0, chav:0}; o.q += x.q; if(x.chaveiro) o.chav += x.q; }));
   const lista = Object.values(soma).sort((a,b) => b.q - a.q || a.nome.localeCompare(b.nome,"pt-BR"));
   const totPecas = lista.reduce((s,x) => s + x.q, 0), nRet = abertos.filter(ret).length;
