@@ -207,7 +207,6 @@
       <div class="abas">
         <button class="aba ativa" data-aba="produtos">🧸 Produtos</button>
         <button class="aba oculto" data-aba="vendas" id="abaBtnVendas">📊 Vendas</button>
-        <button class="aba oculto" data-aba="tarefas" id="abaBtnTarefas">✅ Tarefas</button>
         <button class="aba" data-aba="loja">⚙️ Loja</button>
       </div>
       <div style="display:flex;gap:8px">
@@ -281,7 +280,8 @@
       </div>
     </section>
 
-    <section id="abaTarefas" class="oculto">
+    <!-- aba Tarefas desativada (não é mais usada); a seção fica escondida para o resto do painel não quebrar -->
+    <section id="abaTarefas" class="oculto" hidden>
       <div class="barra">
         <input id="tBusca" type="search" placeholder="🔍 Buscar tarefa...">
         <select id="tFResp" style="width:auto"><option value="">👤 Todos</option></select>
@@ -752,7 +752,7 @@ async function iniciar(){
     $("#lUserLbl").textContent = "Usuário"; $("#lUser").type = "text"; $("#lUser").autocomplete = "username"; $("#lUser").autocapitalize = "none";
     $("#avisoTempo").textContent = "As alterações aparecem no site na hora (é só atualizar a página da loja).";
     $("#fotoArquivo").classList.add("oculto"); $("#fotoLink").classList.remove("oculto");
-    $("#abaBtnVendas").classList.remove("oculto"); $("#abaBtnTarefas").classList.remove("oculto");
+    $("#abaBtnVendas").classList.remove("oculto");
     fbSessao = lerSessaoFB();
     if(fbSessao){ try{ await fbToken(); return entrarNoPainel(); }catch(e){ gravarSessaoFB(null); } }
     mostrar("#telaLogin"); return;
