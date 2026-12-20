@@ -256,6 +256,14 @@ const tipoDesligado = (cfg, p) => (Array.isArray(cfg.tipos) ? cfg.tipos : []).so
 const comboCfg = cfg => { const c = cfg.comboMini || {};
   return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: so(c.nome, 40) || "Combo Mini Pop" }; };
 
+/* retirada: o cliente escolhe um dos locais (config.pontosRetirada); o pedido guarda o local e quem entrega lá */
+function dadosRetirada(cfg, b) {
+  const pontos = (Array.isArray(cfg.pontosRetirada) ? cfg.pontosRetirada : []).filter(p => p && p.id && p.nome && p.ativo !== false);
+  if (!pontos.length) return { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) };
+  const p = pontos.find(x => x.id === String(b.retiradaPonto || ""));
+  if (!p) throw erroPublico("Escolha onde você vai retirar o pedido.");
+  return { entrega: "retirada", retiradaPonto: so(p.id, 40), retiradaLocal: so(`em ${p.nome}${p.detalhe ? ` (${p.detalhe})` : ""}`, 200), ...(p.resp ? { resp: so(p.resp, 40) } : {}) };
+}
 function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lanc = {}) {
   const lancJaUsado = lanc.usados || new Set(), lancExtra = lanc.extra || {};
   if (cfg.precosOcultos || cfg.modoPrecos === "borrar" || cfg.modoPrecos === "esconder") throw erroPublico("A loja ainda não está aberta para pedidos. Aguarde o lançamento! 💜", 403);
@@ -463,6 +471,7 @@ async function criarPix(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
+  const retDados = retirada ? dadosRetirada(cfg, b) : {};
   const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await infoLanc(env, cliente.cpf, b.itens, produtos, cfg, b.lancCod));
 
   const id = "pz" + Date.now().toString(36) + hex(2);
@@ -484,7 +493,7 @@ async function criarPix(req, env, url) {
   });
   const td = pg.point_of_interaction?.transaction_data || {};
   const dados = { id, origem: "site", criado: agora.toISOString(), expiraEm: expira.toISOString(), pagamento: "pix", mpId: String(pg.id),
-                  cliente, obs: so(b.obs, 300), ...(retirada ? { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) } : {}), ...calc, itens: comCusto(calc.itens, custos), total: calc.totalPix, totalSemPix: calc.total,
+                  cliente, obs: so(b.obs, 300), ...retDados, ...calc, itens: comCusto(calc.itens, custos), total: calc.totalPix, totalSemPix: calc.total,
                   qr: td.qr_code || "", qrImg: td.qr_code_base64 || "", ticket: td.ticket_url || "", historico: [{ status: "aguardando", em: agora.toISOString() }] };
   await fs(env, `/pedidos?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: camposPedido(dados, "aguardando", {
     expira: { timestampValue: expira.toISOString() }, mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
@@ -516,6 +525,7 @@ async function pagarCartao(req, env, url) {
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
   const retirada = b.entrega === "retirada";
   if (retirada && !cfg.retiradaAtiva) throw erroPublico("A retirada pessoalmente não está disponível no momento. Escolha a entrega.");
+  const retDados = retirada ? dadosRetirada(cfg, b) : {};
   const calc = calcular(b.itens, produtos, cfg, cliente.uf, retirada, await infoLanc(env, cliente.cpf, b.itens, produtos, cfg, b.lancCod));
   const total = calc.total;                                    // cartão: sem o desconto do Pix
   const maxParc = Math.max(1, Math.min(12, +cfg.maxParcelas || 6));
@@ -545,7 +555,7 @@ async function pagarCartao(req, env, url) {
 
   const cartaoInfo = { bandeira: pg.payment_method_id, tipo: pg.payment_type_id, parcelas: pg.installments || parcelas, final: pg.card?.last_four_digits || "" };
   const dados = { id, origem: "site", criado: agora.toISOString(), pagamento: "cartao", mpId: String(pg.id), cartao: cartaoInfo,
-                  cliente, obs: so(b.obs, 300), ...(retirada ? { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) } : {}), ...calc, itens: comCusto(calc.itens, custos), total, totalSemPix: total, historico: [{ status: "aguardando", em: agora.toISOString() }] };
+                  cliente, obs: so(b.obs, 300), ...retDados, ...calc, itens: comCusto(calc.itens, custos), total, totalSemPix: total, historico: [{ status: "aguardando", em: agora.toISOString() }] };
   await fs(env, `/pedidos?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: camposPedido(dados, "aguardando", {
     mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
   if (pg.status === "approved") { const ped = await lerPedido(env, id); if (ped) await aplicarPagamento(env, ped, pg); }

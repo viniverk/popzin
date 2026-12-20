@@ -307,6 +307,9 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   .zap-dados .zd-tit{font-size:.82rem;color:#1d5a32;font-weight:700}
   .zap-dados input.erro{border-color:#c62828;background:#fff5f5}
   #ckForm input.erro{border-color:#c62828;background:#fff5f5}
+  .ck-pontos{background:#eef9f1;border-radius:12px;padding:10px 12px;color:#1d5a32;display:grid;gap:6px}
+  .ck-ponto{display:flex;gap:8px;align-items:flex-start;background:#fff;border:1.5px solid #cdeed6;border-radius:10px;padding:8px 10px;cursor:pointer;color:#1d1640}
+  .ck-ponto:has(input:checked){border-color:#2e9e5b;box-shadow:0 0 0 2px #2e9e5b33} .ck-ponto input{margin-top:3px} .ck-ponto small{color:#5b5675}
   .g-rodape select,.g-rodape input{width:100%;padding:9px;border-radius:10px;border:1px solid var(--borda);font-family:inherit}
   .barra{height:8px;background:var(--fundo);border-radius:99px;overflow:hidden}
   .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--cor2),var(--cor))}
@@ -1526,7 +1529,9 @@ function telaDados(erro){
         <label><input type="radio" name="entrega" value="entrega" ${ckEntrega !== "retirada" ? "checked" : ""}> <span>📦 Receber em casa</span></label>
         <label><input type="radio" name="entrega" value="retirada" ${ckEntrega === "retirada" ? "checked" : ""}> <span>🏪 Retirar pessoalmente <b>(frete grátis)</b></span></label>
       </div>
-      <div class="ck-retinfo enc-info" style="grid-column:span 6;color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal || "Combinamos o local e o horário pelo WhatsApp depois do pagamento.")}</div>` : ""}
+      ${pontosRet().length ? `<div class="ck-retinfo ck-pontos" style="grid-column:span 6"><div style="font-weight:700;margin-bottom:6px">📍 Onde você vai retirar?</div>
+        ${pontosRet().map(pt => `<label class="ck-ponto"><input type="radio" name="ponto" value="${escH(pt.id)}" ${ckPonto === pt.id ? "checked" : ""}> <span><b>${escH(pt.nome)}</b>${pt.detalhe ? `<br><small>${escH(pt.detalhe)}</small>` : ""}</span></label>`).join("")}</div>`
+      : `<div class="ck-retinfo enc-info" style="grid-column:span 6;color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal || "Combinamos o local e o horário pelo WhatsApp depois do pagamento.")}</div>`}` : ""}
       <label class="m2 ck-end">CEP<input name="cep" required inputmode="numeric" autocomplete="postal-code" value="${escH(d.cep)}" placeholder="00000-000"></label>
       <label class="m4 ck-end">Rua<input name="rua" required autocomplete="address-line1" value="${escH(d.rua)}"></label>
       <label class="m2 ck-end">Número<input name="numero" required value="${escH(d.numero)}"></label>
@@ -1565,6 +1570,11 @@ function telaDados(erro){
     const dados = Object.fromEntries(new FormData(f)); delete dados.aceite; delete dados.entrega;
     const falta = [...f.querySelectorAll("[required]")].find(el => el.type==="checkbox" ? !el.checked : !el.value.trim());
     if(falta){ falta.focus(); return toast(falta.type==="checkbox" ? "Aceite a política de privacidade" : "Preencha os campos obrigatórios"); }
+    if(ckEntrega === "retirada" && pontosRet().length){
+      ckPonto = f.querySelector('[name="ponto"]:checked')?.value || "";
+      if(!ckPonto){ f.querySelector(".ck-pontos")?.scrollIntoView({block:"center", behavior:"smooth"}); return toast("Escolha onde você vai retirar o pedido 📍", true); }
+    }
+    delete dados.ponto;
     const pTel = telProblema(dados.telefone);
     if(pTel){ f.telefone.classList.add("erro"); $("#ckTelAviso").textContent = pTel; f.telefone.focus(); return toast(pTel, true); }
     dados.telefone = telFmt(dados.telefone);
@@ -1574,7 +1584,10 @@ function telaDados(erro){
     temCartao() ? telaEscolha() : gerarPix();
   };
 }
-let ckCliente = null, ckEntrega = "";
+let ckCliente = null, ckEntrega = "", ckPonto = "";
+/* locais de retirada (aba Loja → pontosRetirada): o cliente escolhe um no checkout */
+const pontosRet = () => (Array.isArray(CONFIG.pontosRetirada) ? CONFIG.pontosRetirada : []).filter(p => p && p.id && p.nome && p.ativo !== false);
+const extraRet = () => ckEntrega === "retirada" && ckPonto ? {retiradaPonto: ckPonto} : {};
 const itensPedido = () => itensCarrinho().map(i => i.comboMini ? {combo:"mini", itens: i.comboMini.itens.map(x => ({id:+x.id, ...(x.cor ? {cor:x.cor} : {})}))} : ({id:i.p.id, q:i.q, chaveiro:i.c, ...(i.cor ? {cor:i.cor} : {})}));
 function totaisCheckout(uf){
   const itens = itensCarrinho(), sub = itens.reduce((s,i)=>s+i.valor,0), ret = ckEntrega === "retirada";
@@ -1586,7 +1599,7 @@ async function gerarPix(){
   $("#ckCorpo").innerHTML = `<div class="ck-pix"><div class="ck-aguarde"><i></i> Gerando o seu Pix…</div></div>`;
   try{
     const r = await fetch(`${API}/pix`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, ...extraRet(), obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
     const j = await r.json().catch(() => ({}));
     if(!r.ok) throw new Error(j.erro || "Não foi possível gerar o Pix.");
     salvar("popzin_ultimo_pedido", {id:j.id, t:j.token});
@@ -1605,7 +1618,7 @@ async function cotarLancamento(){
   if(!API || !itensCarrinho().some(i => lancLimitado(i.p))) return;
   try{
     const r = await fetch(`${API}/cotacao`, {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
+      body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, ...extraRet(), itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}) })});
     if(r.ok) ckCot = await r.json();
   }catch(e){}
 }
@@ -1698,7 +1711,7 @@ async function telaCartao(){
           if(tsTok === ""){ $("#ckErroCartao").innerHTML = `<div class="ck-erro">Aguarde a verificação de segurança (logo acima do formulário) e clique em Pagar de novo.</div>`; return reject(); }
           try{
             const r = await fetch(`${API}/cartao`, {method:"POST", headers:{"Content-Type":"application/json"},
-              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
+              body: JSON.stringify({ cliente: ckCliente, entrega: ckEntrega, ...extraRet(), obs: ckObs, itens: itensPedido(), ...(LINK_LANC ? {lancCod: LINK_LANC.cod} : {}), cartao: formData, deviceId: window.MP_DEVICE_SESSION_ID || "", turnstile: tsTok || undefined })});
             resetTurnstile();
             const j = await r.json().catch(() => ({}));
             if(!r.ok) throw new Error(j.erro || "Pagamento não aprovado.");
