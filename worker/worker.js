@@ -913,8 +913,7 @@ async function testeAvisos(req, env) {
     if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
     out.email = { ok: true, onde: paraEmail.map(x => x.replace(/^(.).*(@.*)$/, "$1***$2")).join(", ") };
   } catch (e) { out.email = { ok: false, motivo: e.message }; }
-  if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) out.whatsapp = { ok: false, motivo: "faltam CALLMEBOT_FONE e CALLMEBOT_KEY no Cloudflare" };
-  else try { out.whatsapp = { ok: true, resposta: await avisarDonoWhats(env, msg) }; } catch (e) { out.whatsapp = { ok: false, motivo: e.message }; }
+  if (env.CALLMEBOT_FONE && env.CALLMEBOT_KEY) try { out.whatsapp = { ok: true, resposta: await avisarDonoWhats(env, msg) }; } catch (e) { out.whatsapp = { ok: false, motivo: e.message }; }
   return out;
 }
 const itensTexto = d => (d.itens || []).map(i => `• ${i.q}x ${i.nome}${i.cor ? ` (${i.cor})` : ""}${i.chaveiro ? " + chaveiro" : ""}`).join("\n");
