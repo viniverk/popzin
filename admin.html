@@ -275,6 +275,7 @@
       <div class="cartao larga">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
           <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroAnd" title="Filtrar por andamento" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
+          <button type="button" class="btn sec" id="vRelPreparo" style="padding:6px 12px;font-size:.85rem" title="Pedidos pagos e em preparo, com todos os itens, para a equipe embalar">📋 Relatório de preparo</button>
           <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></span></div>
         <div class="ajuda">Marque o andamento de cada pedido. O <b>faturamento</b> conta só os marcados como <b>pago</b> ou <b>enviado</b>.</div>
         <div id="vPedidos" style="overflow-x:auto"></div>
@@ -1494,6 +1495,68 @@ function resumoGeral(){
   if(tp.length) L.push(``, `🏆 *Mais vendidos*`, ...tp.map(([n,q], k) => `${k+1}. ${n} — ${q} un.`));
   return L.join("\n");
 }
+/* ---------- relatório de preparo: todos os pedidos pagos / em preparo (últimos 90 dias), com cada item, para a equipe */
+async function relatorioPreparo(){
+  const desde = new Date(Date.now() - 90*864e5);
+  const todos = await fsConsulta("pedidos", desde);
+  const abertos = todos.filter(p => ["pago","preparo"].includes(p.status)).sort((a,b) => a.criado - b.criado);   // mais antigo primeiro
+  const novosZap = todos.filter(p => p.status === "novo" && p.origem !== "site");
+  const num = p => String(p.numero || p.id || "").toUpperCase();
+  const quando = d => d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"});
+  const ret = p => p.entrega === "retirada";
+  const limpa = n => String(n||"").replace(" (preço cheio)","");
+  // cada linha física a separar: combos viram as peças de dentro
+  const pecas = p => { const out = []; (p.itens||[]).forEach(i => {
+    if(Array.isArray(i.componentes)) i.componentes.forEach(c => out.push({nome: c.nome, cor: c.cor || "", q: 1, chaveiro: false, brinde: !!c.brinde, combo: true}));
+    else out.push({nome: limpa(String(i.nome).split(" — ")[0]), cor: i.cor || "", q: +i.q || 1, chaveiro: !!i.chaveiro, encomenda: !!i.encomenda}); }); return out; };
+  const soma = {}; abertos.forEach(p => pecas(p).forEach(x => { const k = `${x.nome}|${x.cor}`; const o = soma[k] ||= {nome:x.nome, cor:x.cor, q:0, chav:0}; o.q += x.q; if(x.chaveiro) o.chav += x.q; }));
+  const lista = Object.values(soma).sort((a,b) => b.q - a.q || a.nome.localeCompare(b.nome,"pt-BR"));
+  const totPecas = lista.reduce((s,x) => s + x.q, 0), nRet = abertos.filter(ret).length;
+  const agora = new Date().toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Sao_Paulo"});
+  const H = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  // texto para o WhatsApp do grupo (sem telefone, CPF nem endereço)
+  const txt = [`📋 *PopZin — Relatório de preparo* (${agora})`, ``,
+    `*${abertos.length} pedido(s) para preparar* · ${totPecas} peça(s)`, `✅ Pagos aguardando: ${abertos.filter(p => p.status === "pago").length} · 🛠️ Em preparo: ${abertos.filter(p => p.status === "preparo").length}`,
+    `🏪 Retiradas: ${nRet} · 🚚 Envios: ${abertos.length - nRet}`,
+    ...(lista.length ? [``, `🧺 *Separar*`, ...lista.map(x => `• ${x.q}x ${x.nome}${x.cor ? ` (${x.cor})` : ""}${x.chav ? ` — ${x.chav} com chaveiro` : ""}`)] : []),
+    ...abertos.flatMap(p => [``, `*${num(p)}* — ${String(p.cliente?.nome||"sem nome").trim().split(/\s+/).slice(0,2).join(" ")} — ${ret(p) ? "🏪 Retirada" : `🚚 ${p.cliente?.cidade||""}/${p.cliente?.uf||""}`} — ${p.status === "preparo" ? "em preparo" : "pago"} (${quando(p.criado)})`,
+      ...pecas(p).map(x => `   ☐ ${x.q}x ${x.nome}${x.cor ? ` (${x.cor})` : ""}${x.chaveiro ? " + chaveiro" : ""}${x.brinde ? " 🎁 brinde" : ""}${x.encomenda ? " 🛠️ sob encomenda" : ""}`),
+      ...(p.obs ? [`   📝 ${p.obs}`] : [])]),
+    ...(novosZap.length ? [``, `💬 Pedidos pelo WhatsApp ainda sem confirmar: ${novosZap.length} (${novosZap.map(num).join(", ")})`] : [])].join("\n");
+  const cartao = p => { const c = p.cliente || {};
+    return `<div class="ped"><div class="topo"><b>${H(num(p))}</b><span class="st ${p.status}">${p.status === "preparo" ? "🛠️ Em preparo" : "✅ Pago"}</span><span>${H(quando(p.criado))}</span>${ret(p) ? `<span class="ret">🏪 RETIRADA</span>` : `<span class="env">🚚 ENVIO</span>`}</div>
+      <div class="cli"><b>${H(c.nome || "sem nome")}</b>${ret(p) ? "" : c.rua ? `<br>${H(c.rua)}, ${H(c.numero)}${c.complemento ? ` — ${H(c.complemento)}` : ""} · ${H(c.bairro)} · ${H(c.cidade)}/${H(c.uf)} · CEP ${H(c.cep)}` : c.cidade ? `<br>${H(c.cidade)}/${H(c.uf)}` : ""}</div>
+      <table>${pecas(p).map(x => `<tr><td class="ck">☐</td><td class="q">${x.q}×</td><td>${H(x.nome)}${x.cor ? ` <i>(${H(x.cor)})</i>` : ""}${x.chaveiro ? ` <b>+ chaveiro</b>` : ""}${x.brinde ? " 🎁 brinde" : ""}${x.encomenda ? " 🛠️ sob encomenda" : ""}</td></tr>`).join("")}</table>
+      ${p.obs ? `<div class="obs">📝 ${H(p.obs)}</div>` : ""}<div class="emb">☐ Embalado &nbsp; ☐ Etiqueta / pronto</div></div>`; };
+  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatório de preparo — PopZin</title><style>
+    body{font-family:system-ui,Arial,sans-serif;color:#1d1640;max-width:820px;margin:24px auto;padding:0 16px} h1{font-size:1.3rem;margin:0} .sub{color:#6b6385;margin:4px 0 16px}
+    .kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px} .kpi{background:#f3effa;border-radius:12px;padding:10px 14px} .kpi b{display:block;font-size:1.4rem}
+    h2{font-size:1.05rem;margin:22px 0 8px;border-bottom:2px solid #e6e1f5;padding-bottom:4px} table{border-collapse:collapse;width:100%} td{padding:4px 6px;vertical-align:top}
+    .sep td{border-bottom:1px solid #eee} .q{width:44px;font-weight:700;text-align:right} .ck{width:22px;font-size:1.1rem}
+    .ped{border:1.5px solid #d9d2ef;border-radius:12px;padding:10px 12px;margin:10px 0;break-inside:avoid} .topo{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:.9rem}
+    .topo b{font-size:1rem} .st{background:#e3f6ea;border-radius:999px;padding:2px 8px} .st.preparo{background:#fff3d6} .ret{background:#2e9e5b;color:#fff;border-radius:999px;padding:2px 8px;font-weight:700}
+    .env{background:#7b2ff7;color:#fff;border-radius:999px;padding:2px 8px;font-weight:700} .cli{margin:6px 0;font-size:.92rem} .obs{background:#fff6d6;border-radius:8px;padding:6px 8px;margin-top:6px}
+    .emb{color:#6b6385;font-size:.85rem;margin-top:6px} .bar{position:sticky;top:0;background:#fff;padding:8px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:2}
+    .bar button{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer;background:#7b2ff7;color:#fff} .bar button.sec{background:#f3effa;color:#1d1640}
+    @media print{.bar{display:none} body{margin:0}}</style></head><body>
+    <div class="bar"><button onclick="print()">🖨️ Imprimir / salvar PDF</button><button class="sec" id="zap">💬 Enviar no WhatsApp</button><button class="sec" id="cop">📋 Copiar texto</button></div>
+    <h1>📋 Relatório de preparo — PopZin</h1><div class="sub">Gerado em ${H(agora)} · pedidos pagos e em preparo (do mais antigo para o mais novo)</div>
+    <div class="kpis"><div class="kpi"><b>${abertos.length}</b>pedidos para preparar</div><div class="kpi"><b>${totPecas}</b>peças</div><div class="kpi"><b>${abertos.filter(p => p.status === "pago").length}</b>pagos aguardando</div>
+      <div class="kpi"><b>${abertos.filter(p => p.status === "preparo").length}</b>em preparo</div><div class="kpi"><b>${nRet}</b>retiradas</div><div class="kpi"><b>${abertos.length - nRet}</b>envios</div></div>
+    ${abertos.length ? `<h2>🧺 Separar (todas as peças somadas)</h2><table class="sep">${lista.map(x => `<tr><td class="ck">☐</td><td class="q">${x.q}×</td><td>${H(x.nome)}${x.cor ? ` <i>(${H(x.cor)})</i>` : ""}${x.chav ? ` — <b>${x.chav} com chaveiro</b>` : ""}</td></tr>`).join("")}</table>
+      <h2>📦 Pedidos</h2>${abertos.map(cartao).join("")}` : `<p>🎉 Nenhum pedido esperando preparo.</p>`}
+    ${novosZap.length ? `<h2>💬 Pedidos pelo WhatsApp sem confirmar</h2><p>${novosZap.length}: ${H(novosZap.map(num).join(", "))} — confirme no painel antes de preparar.</p>` : ""}
+    <script>const T=${JSON.stringify(txt).replace(/</g,"\\u003c")};document.getElementById("zap").onclick=()=>open("https://wa.me/?text="+encodeURIComponent(T),"_blank");
+    document.getElementById("cop").onclick=async e=>{try{await navigator.clipboard.writeText(T);e.target.textContent="✅ Copiado"}catch(err){prompt("Copie o texto:",T)}};<\/script></body></html>`;
+  return html;
+}
+$("#vRelPreparo").onclick = async () => {
+  const w = window.open("", "_blank");
+  if(!w) return toast("Permita pop-ups para abrir o relatório.", true);
+  w.document.write("<p style='font-family:system-ui;padding:20px'>Montando o relatório…</p>");
+  try{ const html = await relatorioPreparo(); w.document.open(); w.document.write(html); w.document.close(); }
+  catch(e){ w.close(); toast(e.message, true); }
+};
 $("#vFiltroAnd").onchange = () => { filtPed = $("#vFiltroAnd").value; desenharVendas(); };
 $("#vResumoGrupo").onclick = async () => {
   if(!vendasCache) return toast("Carregando os pedidos… tente de novo em instantes.", true);
