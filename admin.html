@@ -718,13 +718,15 @@ function normalizarFoto(url){
 
 /* ---------- camada de dados: mesma interface para Firebase e GitHub ---------- */
 const PADRAO_LOJA = {loja:"PopZin", whatsapp:"", freteGratisAcima:120, descontoPix:0.05, fretes:{"Sul / Sudeste / Centro-Oeste":15,"Norte / Nordeste":30}, linkGrupoVip:"#", instagram:"#", precoChaveiro:1};
+/* avisa o servidor que o catálogo mudou (o site lê o catálogo pelo servidor, que guarda uma cópia) */
+const novaVersaoCat = () => fs("config/versao", {method:"PATCH", body:JSON.stringify({fields:{v:{timestampValue:new Date().toISOString()}}})}).catch(() => {});
 const BD = modoFB ? {
   async lerProdutos(){ return (await fsListar("produtos")).sort((a,b)=>a.id-b.id); },
-  async salvarProduto(p){ await fs(`produtos/${+p.id}`, {method:"PATCH", body:docJSON(p)}); },
-  async salvarVarios(lista){ for(const p of lista) await fs(`produtos/${+p.id}`, {method:"PATCH", body:docJSON({...p, id:+p.id})}); },
-  async excluirProduto(p){ await fs(`produtos/${+p.id}`, {method:"DELETE"}); },
+  async salvarProduto(p){ await fs(`produtos/${+p.id}`, {method:"PATCH", body:docJSON(p)}); novaVersaoCat(); },
+  async salvarVarios(lista){ for(const p of lista) await fs(`produtos/${+p.id}`, {method:"PATCH", body:docJSON({...p, id:+p.id})}); novaVersaoCat(); },
+  async excluirProduto(p){ await fs(`produtos/${+p.id}`, {method:"DELETE"}); novaVersaoCat(); },
   async lerLoja(){ const d = await fs("config/loja"); return d ? lerDoc(d) : null; },
-  async salvarLoja(obj){ await fs("config/loja", {method:"PATCH", body:docJSON(obj)}); },
+  async salvarLoja(obj){ await fs("config/loja", {method:"PATCH", body:docJSON(obj)}); novaVersaoCat(); },
   async enviarFoto(){ throw new Error("No Firebase as fotos são por link."); },
   async apagarFoto(){},
   aviso: "✅ Salvou, já está no site."

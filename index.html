@@ -645,6 +645,12 @@ async function carregarJSON(arq){
 /* Firebase (config.js): dados ao vivo no Firestore, atualizados na hora pelo painel */
 const FB = window.POPZIN_FIREBASE || {};
 async function carregarFB(){
+  // 1º: catálogo pelo servidor (gasta quase nada da cota do Firebase); se falhar, lê direto do Firestore
+  const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+  if(api){ try{
+    const r = await fetch(`${api}/catalogo`, {cache:"no-store"});
+    if(r.ok){ const j = await r.json(); if(Array.isArray(j.prods) && j.prods.length) return {prods: j.prods.sort((a,b)=>a.id-b.id), loja: j.loja}; }
+  }catch(e){} }
   if(!(FB.apiKey && FB.projectId)) return null;
   const base = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents`;
   const ler = d => { try{ return JSON.parse(d.fields.json.stringValue); }catch(e){ return null; } };

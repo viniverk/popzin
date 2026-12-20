@@ -44,6 +44,7 @@ export default {
         return json(await buscarPedido(req, env), 200, cors); }
       if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await pedidoWhats(req, env), 200, cors); }
+      if (req.method === "GET" && url.pathname === "/catalogo") return await catalogo(req, env, ctx, cors);
       if (req.method === "POST" && (url.pathname === "/teste-avisos" || url.pathname === "/teste-whats")) return json(await testeAvisos(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
@@ -696,6 +697,32 @@ async function aplicarPagamento(env, ped, pg) {
       ? { ...c, estoque: Math.max(0, (+c.estoque || 0) - somaCor[pid][c.id]) } : c);
     await fs(env, `/produtos/${+pid}`, { method: "PATCH", body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(limpo) } } }) });
   }
+  await limparCatalogo(env).catch(() => {});                                   // estoque mudou: catálogo novo no site
+}
+
+/* ---------------------------------------------------- catálogo com cache
+   O site lê os produtos e a configuração por aqui em vez de direto no Firestore (cota grátis: 50 mil leituras/dia;
+   cada visita direta gastava ~65). O servidor guarda o catálogo na memória e, no máximo a cada 30 s, lê só o
+   documento config/versao (1 leitura); recarrega tudo quando a versão mudou (o painel e a baixa de estoque mudam
+   a versão) ou a cada 15 min. */
+const MEM_CAT = { corpo: "", ver: null, checado: 0, carregado: 0 };
+async function lerVersaoCat(env) { const d = await fs(env, "/config/versao").catch(() => null); return d?.fields?.v?.timestampValue || "0"; }
+async function catalogo(req, env, ctx, cors) {
+  const agora = Date.now();
+  if (!MEM_CAT.corpo || agora - MEM_CAT.checado > 30e3) {
+    const ver = await lerVersaoCat(env);
+    MEM_CAT.checado = agora;
+    if (!MEM_CAT.corpo || ver !== MEM_CAT.ver || agora - MEM_CAT.carregado > 15 * 60e3) {
+      const [prods, d] = await Promise.all([listarProdutos(env), fs(env, "/config/loja")]);
+      MEM_CAT.corpo = JSON.stringify({ prods: prods.map(({ _nome, ...p }) => p).sort((a, b) => a.id - b.id), loja: (d && lerJson(d)) || null, ver });
+      MEM_CAT.ver = ver; MEM_CAT.carregado = agora;
+    }
+  }
+  return new Response(MEM_CAT.corpo, { status: 200, headers: { ...(cors || {}), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+async function limparCatalogo(env) {
+  MEM_CAT.corpo = "";
+  await fs(env, "/config/versao", { method: "PATCH", body: JSON.stringify({ fields: { v: { timestampValue: new Date().toISOString() } } }) });
 }
 
 async function expirarPendentes(env) {
