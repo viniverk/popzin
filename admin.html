@@ -1508,6 +1508,22 @@ function rankHTML(pares, fmt = v => v){
   const max = pares[0][1] || 1;
   return `<div class="rank">${pares.slice(0,8).map(([n,v]) => `<span>${esc(n)}</span><b>${fmt(v)}</b><div class="bar"><i style="width:${v/max*100}%"></i></div>`).join("")}</div>`;
 }
+/* ordenação da tabela de pedidos (clique no título da coluna; clicar de novo inverte) */
+let ordPed = {col:"quando", dir:"desc"};
+const ORDEM_STATUS = ["novo","aguardando","pago","preparo","enviado","entregue","expirado","cancelado"];
+function ordenarPedidos(lista){
+  const val = {
+    quando: p => +p.criado || 0,
+    cliente: p => String(p.cliente?.nome || "").toLocaleLowerCase("pt-BR"),
+    itens: p => String((p.itens||[])[0]?.nome || "").toLocaleLowerCase("pt-BR"),
+    total: p => +p.total || 0,
+    andamento: p => { const i = ORDEM_STATUS.indexOf(p.status); return i < 0 ? 99 : i; },
+  }[ordPed.col] || (p => +p.criado || 0);
+  const m = ordPed.dir === "asc" ? 1 : -1;
+  return [...lista].sort((a,b) => { const x = val(a), y = val(b);
+    const r = typeof x === "string" ? x.localeCompare(y, "pt-BR") : x - y;
+    return r ? r * m : (+b.criado || 0) - (+a.criado || 0); });
+}
 function desenharVendas(){
   const {eventos, pedidos, dias, desde} = vendasCache;
   const visitas = eventos.filter(e => e.tipo === "visita"), carrinhos = eventos.filter(e => e.tipo === "carrinho");
@@ -1590,8 +1606,9 @@ function desenharVendas(){
   // pedidos
   const fila = pedidos.filter(p => p.status === "pago").length;
   $("#vPedidos").innerHTML = (fila ? `<div class="msg ok" style="margin-bottom:10px">✅ ${fila} pedido(s) pago(s) esperando preparo.</div>` : "") +
-    (pedidos.length ? `<table><thead><tr><th>Quando</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Andamento</th></tr></thead><tbody>${
-    pedidos.map(p => { const c = p.cliente || {}; return `<tr>
+    (pedidos.length ? `<table><thead><tr>${[["quando","Quando"],["cliente","Cliente"],["itens","Itens"],["total","Total"],["andamento","Andamento"]].map(([k,t]) =>
+      `<th class="ord ${ordPed.col === k ? ordPed.dir : ""}" data-ordped="${k}" title="Ordenar por ${t.toLowerCase()}">${t}</th>`).join("")}</tr></thead><tbody>${
+    ordenarPedidos(pedidos).map(p => { const c = p.cliente || {}; return `<tr>
       <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : `💬 WhatsApp${/^pzw/i.test(p.id||"") ? `<br>${esc(String(p.id).toUpperCase())}` : ""}`}</small></td>
       <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a> <button type="button" data-editartel="${esc(p.id)}" title="Corrigir o WhatsApp do cliente" style="border:0;background:none;cursor:pointer;padding:0 2px;font-size:.85rem">✏️</button>
           ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
@@ -1648,6 +1665,10 @@ async function gravarPedido(id, mudar){
   return {antes, dados};
 }
 $("#vPedidos").onclick = async e => {
+  const th = e.target.closest("[data-ordped]");
+  if(th){ const k = th.dataset.ordped;
+    ordPed = ordPed.col === k ? {col:k, dir: ordPed.dir === "asc" ? "desc" : "asc"} : {col:k, dir: k === "quando" || k === "total" ? "desc" : "asc"};
+    desenharVendas(); return; }
   const et = e.target.closest("[data-editartel]");
   if(et){
     const id = et.dataset.editartel, p = vendasCache.pedidos.find(x => x.id === id);
