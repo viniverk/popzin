@@ -903,6 +903,16 @@ async function testeAvisos(req, env) {
     await avisarTelegram(env, msg);
     out.telegram = { ok: true, ...(onde ? { onde } : {}) };
   } catch (e) { out.telegram = { ok: false, motivo: e.message }; }
+  const paraEmail = String(env.AVISO_EMAIL || "").split(",").map(x => x.trim()).filter(x => /@/.test(x));
+  if (!env.RESEND_API_KEY) out.email = { ok: false, motivo: "falta o segredo RESEND_API_KEY no Cloudflare (sem ele nenhum e-mail sai, nem para o cliente)" };
+  else if (!paraEmail.length) out.email = { ok: false, motivo: "falta o segredo AVISO_EMAIL no Cloudflare (o e-mail que recebe o aviso de venda)" };
+  else try {
+    const r = await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: env.EMAIL_DE || "PopZin <pedidos@popzin.com.br>", to: paraEmail, subject: "✅ Teste PopZin — aviso de venda por e-mail",
+        text: "Os avisos de venda por e-mail estão funcionando 🐾", html: "<p>✅ Os avisos de venda por e-mail estão funcionando 🐾</p>" }) });
+    if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    out.email = { ok: true, onde: paraEmail.map(x => x.replace(/^(.).*(@.*)$/, "$1***$2")).join(", ") };
+  } catch (e) { out.email = { ok: false, motivo: e.message }; }
   if (!env.CALLMEBOT_FONE || !env.CALLMEBOT_KEY) out.whatsapp = { ok: false, motivo: "faltam CALLMEBOT_FONE e CALLMEBOT_KEY no Cloudflare" };
   else try { out.whatsapp = { ok: true, resposta: await avisarDonoWhats(env, msg) }; } catch (e) { out.whatsapp = { ok: false, motivo: e.message }; }
   return out;

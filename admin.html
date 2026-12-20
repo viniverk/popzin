@@ -302,7 +302,7 @@
         <div class="sec-loja">
           <h4>🏪 Dados da loja</h4>
           <div class="caixa-combo" style="margin-bottom:10px">
-            <b>🔔 Avisos de novos pedidos (Telegram e WhatsApp)</b>
+            <b>🔔 Avisos de novos pedidos (e-mail, Telegram e WhatsApp)</b>
             <small style="display:block;color:var(--suave);margin:2px 0 8px">Os avisos vão para o seu Telegram e/ou WhatsApp a cada pedido pago e a cada pedido pelo WhatsApp. As chaves ficam no Cloudflare. No Telegram, mande <b>/start</b> para o seu bot antes de testar.</small>
             <button type="button" class="btn sec" id="btnTesteAvisos" style="padding:6px 12px;font-size:.85rem">🔔 Testar avisos</button>
             <div id="testeAvisosRes" style="margin-top:6px;font-size:.85rem"></div>
@@ -1959,7 +1959,7 @@ $("#btnTesteAvisos") && ($("#btnTesteAvisos").onclick = async () => {
     const r = await fetch(`${api}/teste-avisos`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:"{}"});
     const j = await r.json(); if(j.erro) throw new Error(j.erro);
     const linha = (n, x) => x ? `${x.ok ? "✅" : "⚠️"} <b>${n}:</b> ${x.ok ? `mensagem enviada${x.onde ? ` (${esc(x.onde)})` : ""}` : esc(x.motivo || "erro")}` : "";
-    out.innerHTML = [linha("Telegram", j.telegram), linha("WhatsApp", j.whatsapp)].filter(Boolean).join("<br>");
+    out.innerHTML = [linha("E-mail", j.email), linha("Telegram", j.telegram), linha("WhatsApp", j.whatsapp)].filter(Boolean).join("<br>");
   }catch(e){ out.textContent = "⚠️ " + e.message; }
 });
 $("#llGerar") && ($("#llGerar").onclick = async () => {
