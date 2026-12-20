@@ -702,6 +702,15 @@ async function iniciar(){
   if(viaBanco){
     PRODUTOS = viaBanco.prods;
     if(viaBanco.loja) CONFIG = {...CONFIG, ...viaBanco.loja};
+  } else if(temFB()){
+    // banco fora do ar: não mostra o catálogo de exemplo dos arquivos; avisa e tenta de novo sozinho
+    const zap = String(CONFIG.whatsapp || "5547984988380").replace(/\D/g,"");
+    document.body.insertAdjacentHTML("afterbegin", `<div id="foraDoAr" style="position:fixed;inset:0;z-index:9999;background:#f7f4ff;display:grid;place-items:center;padding:24px;text-align:center;font-family:inherit">
+      <div style="max-width:420px"><div style="font-size:3rem">🛠️</div><h2 style="margin:8px 0">Voltamos em instantes!</h2>
+      <p style="color:#6b6385">Estamos com muito movimento e a loja está se reorganizando. A página tenta de novo sozinha a cada 30 segundos.</p>
+      <p><a href="https://wa.me/${zap}?text=${encodeURIComponent("Olá! Quero fazer um pedido na PopZin 🐾")}" style="display:inline-block;background:#25d366;color:#fff;padding:12px 18px;border-radius:12px;text-decoration:none;font-weight:700">💬 Pedir pelo WhatsApp</a></p></div></div>`);
+    setTimeout(() => location.reload(), 30000);
+    return;
   } else {
     try { CONFIG = {...CONFIG, ...(await carregarJSON("loja.json"))}; } catch(e){}
     try { const p = await carregarJSON("produtos.json"); if(Array.isArray(p)) PRODUTOS = p; } catch(e){}
