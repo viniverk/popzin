@@ -1593,7 +1593,7 @@ function desenharVendas(){
     (pedidos.length ? `<table><thead><tr><th>Quando</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Andamento</th></tr></thead><tbody>${
     pedidos.map(p => { const c = p.cliente || {}; return `<tr>
       <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : `💬 WhatsApp${/^pzw/i.test(p.id||"") ? `<br>${esc(String(p.id).toUpperCase())}` : ""}`}</small></td>
-      <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a>
+      <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a> <button type="button" data-editartel="${esc(p.id)}" title="Corrigir o WhatsApp do cliente" style="border:0;background:none;cursor:pointer;padding:0 2px;font-size:.85rem">✏️</button>
           ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
         : `<small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}</td>
       <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
@@ -1648,6 +1648,22 @@ async function gravarPedido(id, mudar){
   return {antes, dados};
 }
 $("#vPedidos").onclick = async e => {
+  const et = e.target.closest("[data-editartel]");
+  if(et){
+    const id = et.dataset.editartel, p = vendasCache.pedidos.find(x => x.id === id);
+    const novo = prompt(`WhatsApp correto de ${p?.cliente?.nome || "cliente"} (com DDD):`, fmtTel(p?.cliente?.telefone));
+    if(novo === null) return;
+    let d = novo.replace(/\D/g,""); if(d.length > 11 && d.startsWith("55")) d = d.slice(2);
+    if(d.length < 10 || d.length > 11) return toast("Número inválido: use DDD + número, ex.: (47) 99999-9999", true);
+    try{
+      const doc = await fs(`pedidos/${id}`); let dados = {}; try{ dados = JSON.parse(doc.fields.json.stringValue); }catch(err){}
+      dados.cliente = {...(dados.cliente||{}), telefone: d, telefoneAntes: dados.cliente?.telefoneAntes || dados.cliente?.telefone || ""};
+      await fs(`pedidos/${id}?updateMask.fieldPaths=json`, {method:"PATCH", body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(dados)}}})});
+      if(p) p.cliente = dados.cliente;
+      desenharVendas(); toast(`WhatsApp corrigido para ${fmtTel(d)} ✅`);
+    }catch(err){ toast(err.message, true); }
+    return;
+  }
   const b = e.target.closest("[data-salvarrastreio]"); if(!b) return;
   const id = b.dataset.salvarrastreio, val = $(`[data-rastreio="${id}"]`).value;
   try{ await gravarPedido(id, {rastreio: val}); const p = vendasCache.pedidos.find(x => x.id === id); if(p) p.rastreio = val.trim().toUpperCase();

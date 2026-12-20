@@ -365,7 +365,7 @@ async function mp(env, caminho, opts = {}) {
 function lerCliente(b) {
   const c = b.cliente || {};
   const cliente = {
-    nome: so(c.nome, 80), email: so(c.email, 120).toLowerCase(), cpf: digitos(c.cpf), telefone: digitos(c.telefone).slice(0, 13),
+    nome: so(c.nome, 80), email: so(c.email, 120).toLowerCase(), cpf: digitos(c.cpf), telefone: (t => t.length > 11 && t.startsWith("55") ? t.slice(2) : t)(digitos(c.telefone)).slice(0, 11),
     cep: digitos(c.cep).slice(0, 8), rua: so(c.rua, 120), numero: so(c.numero, 15), complemento: so(c.complemento, 60),
     bairro: so(c.bairro, 60), cidade: so(c.cidade, 60), uf: so(c.uf, 2).toUpperCase(),
   };

@@ -306,6 +306,7 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   .zap-dados[hidden]{display:none}
   .zap-dados .zd-tit{font-size:.82rem;color:#1d5a32;font-weight:700}
   .zap-dados input.erro{border-color:#c62828;background:#fff5f5}
+  #ckForm input.erro{border-color:#c62828;background:#fff5f5}
   .g-rodape select,.g-rodape input{width:100%;padding:9px;border-radius:10px;border:1px solid var(--borda);font-family:inherit}
   .barra{height:8px;background:var(--fundo);border-radius:99px;overflow:hidden}
   .barra i{display:block;height:100%;background:linear-gradient(90deg,var(--cor2),var(--cor))}
@@ -623,8 +624,18 @@ const mini = (url, tam="l") => { const m = /^(https:\/\/i\.imgur\.com\/[A-Za-z0-
 const wa = msg => `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
 
 function ler(k,p){ try{ return JSON.parse(localStorage.getItem(k)) ?? p }catch(e){ return p } }
+/* telefone BR: tira o +55 se a pessoa digitou o código do país, confere DDD e o 9 do celular */
+const DDDS = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
+const telDigitos = v => { let d = String(v||"").replace(/\D/g,""); if(d.length > 11 && d.startsWith("55")) d = d.slice(2); if(d.length > 11 && d.startsWith("0")) d = d.replace(/^0+/,""); return d.slice(0,11); };
+const telFmt = v => { const d = telDigitos(v); return d.replace(/^(\d{2})(\d)/,"($1) $2").replace(/(\d{4,5})(\d{4})$/,"$1-$2"); };
+const telProblema = v => { const d = telDigitos(v);
+  if(d.length < 10) return "Faltam números no WhatsApp: coloque o DDD e o número, ex.: (47) 99999-9999.";
+  if(!DDDS.has(d.slice(0,2))) return `O DDD "${d.slice(0,2)}" não existe. Confira: ex.: (47) 99999-9999 (sem o +55).`;
+  if(d.length === 11 && d[2] !== "9") return "Celular tem 9 dígitos depois do DDD, começando com 9. Confira o número.";
+  if(d.length === 10) return "Parece um número fixo (sem o 9). Para o WhatsApp, use o celular com o 9.";
+  return ""; };
 const telOk = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11; };
-const zapOk = c => !!c && String(c.nome||"").trim().length >= 2 && telOk(c.telefone);
+const zapOk = c => !!c && String(c.nome||"").trim().length >= 2 && !telProblema(c.telefone);
 function salvar(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
 
 let estado = { tipo:"todos", colecao:"", ordem:"destaque", busca:"", soFavs:false };
@@ -1372,10 +1383,11 @@ function atualizaCarrinho(){
   if($("#finalizar")) $("#finalizar").onclick = e => {
     const box = $("#zapDados");
     if(box.hidden){ e.preventDefault(); box.hidden = false; e.currentTarget.textContent = "Enviar pedido no WhatsApp 💬"; $("#zapNome").focus(); return; }
-    const cli = {nome: $("#zapNome").value.trim().slice(0,60), telefone: $("#zapTel").value.replace(/\D/g,"").slice(0,13)};
+    const cli = {nome: $("#zapNome").value.trim().slice(0,60), telefone: telDigitos($("#zapTel").value)};
     if(!zapOk(cli)){ e.preventDefault();
-      $("#zapNome").classList.toggle("erro", cli.nome.length < 2); $("#zapTel").classList.toggle("erro", !telOk(cli.telefone));
-      toast("Preencha seu nome e WhatsApp com DDD 🙂", true); return; }
+      $("#zapNome").classList.toggle("erro", cli.nome.length < 2); $("#zapTel").classList.toggle("erro", !!telProblema(cli.telefone));
+      toast(cli.nome.length < 2 ? "Preencha seu nome 🙂" : telProblema(cli.telefone), true); return; }
+    $("#zapTel").value = telFmt(cli.telefone);
     salvar("popzin_zap", cli);
     numZap = "pzw" + Date.now().toString(36) + Math.random().toString(16).slice(2,4).padEnd(2,"0"); montaLink();
     registrarPedido({ numero: numZap.toUpperCase(), cliente: cli,
@@ -1507,7 +1519,7 @@ function telaDados(erro){
       <div class="ck-sec" style="grid-column:span 6">👤 Contato</div>
       <label>Nome completo<input name="nome" required autocomplete="name" value="${escH(d.nome)}" placeholder="Maria Souza"></label>
       <label class="m3">E-mail<input name="email" type="email" required autocomplete="email" value="${escH(d.email)}" placeholder="voce@email.com"></label>
-      <label class="m3">WhatsApp<input name="telefone" required inputmode="tel" autocomplete="tel" value="${escH(d.telefone)}" placeholder="(47) 99999-9999"></label>
+      <label class="m3">WhatsApp (com DDD)<input name="telefone" required inputmode="tel" autocomplete="tel" maxlength="20" value="${escH(d.telefone ? telFmt(d.telefone) : "")}" placeholder="(47) 99999-9999"><small id="ckTelAviso" style="color:#c62828;font-size:.75rem;font-weight:600"></small></label>
       <label class="m3">CPF <small style="font-weight:400">(exigido para o Pix)</small><input name="cpf" required inputmode="numeric" value="${escH(d.cpf)}" placeholder="000.000.000-00"></label>
       <div class="ck-sec" style="grid-column:span 6">📦 Entrega</div>
       ${retiradaOn() ? `<div class="ck-entrega" style="grid-column:span 6">
@@ -1530,7 +1542,9 @@ function telaDados(erro){
   const masc = (el, fn) => el.addEventListener("input", () => { el.value = fn(el.value); });
   masc(f.cpf, v => v.replace(/\D/g,"").slice(0,11).replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2"));
   masc(f.cep, v => v.replace(/\D/g,"").slice(0,8).replace(/(\d{5})(\d)/,"$1-$2"));
-  masc(f.telefone, v => v.replace(/\D/g,"").slice(0,11).replace(/^(\d{2})(\d)/,"($1) $2").replace(/(\d{5})(\d{4})$/,"$1-$2"));
+  // aceita colar "+55 47 99999-9999": o +55 sai sozinho; não corta o número no meio enquanto a pessoa digita
+  f.telefone.addEventListener("input", () => { const d = f.telefone.value.replace(/\D/g,""); f.telefone.value = d.length > 11 ? telFmt(d) : d.slice(0,11).replace(/^(\d{2})(\d)/,"($1) $2").replace(/(\d{5})(\d{4})$/,"$1-$2"); f.telefone.classList.remove("erro"); const a = $("#ckTelAviso"); if(a) a.textContent = ""; });
+  f.telefone.addEventListener("blur", () => { if(!f.telefone.value.trim()) return; f.telefone.value = telFmt(f.telefone.value); const p = telProblema(f.telefone.value); f.telefone.classList.toggle("erro", !!p); $("#ckTelAviso").textContent = p; });
   f.cep.addEventListener("input", async () => {
     const c = f.cep.value.replace(/\D/g,""); if(c.length !== 8) return;
     try{ const r = await fetch(`https://viacep.com.br/ws/${c}/json/`); const j = await r.json();
@@ -1551,6 +1565,10 @@ function telaDados(erro){
     const dados = Object.fromEntries(new FormData(f)); delete dados.aceite; delete dados.entrega;
     const falta = [...f.querySelectorAll("[required]")].find(el => el.type==="checkbox" ? !el.checked : !el.value.trim());
     if(falta){ falta.focus(); return toast(falta.type==="checkbox" ? "Aceite a política de privacidade" : "Preencha os campos obrigatórios"); }
+    const pTel = telProblema(dados.telefone);
+    if(pTel){ f.telefone.classList.add("erro"); $("#ckTelAviso").textContent = pTel; f.telefone.focus(); return toast(pTel, true); }
+    dados.telefone = telFmt(dados.telefone);
+    if(!confirm(`Confira seu WhatsApp: ${dados.telefone}\n\nÉ por ele que vamos falar com você sobre o pedido. Está certo?`)){ f.telefone.focus(); f.telefone.select?.(); return; }
     salvar("popzin_cliente", dados);
     ckCliente = dados;
     temCartao() ? telaEscolha() : gerarPix();
