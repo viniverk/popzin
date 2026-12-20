@@ -698,6 +698,7 @@ async function aplicarPagamento(env, ped, pg) {
     await fs(env, `/produtos/${+pid}`, { method: "PATCH", body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(limpo) } } }) });
   }
   await limparCatalogo(env).catch(() => {});                                   // estoque mudou: catálogo novo no site
+  await fs(env, "/config/versao?updateMask.fieldPaths=pago", { method: "PATCH", body: JSON.stringify({ fields: { pago: { timestampValue: new Date().toISOString() } } }) }).catch(() => {});   // painel aberto: avisa que entrou venda
 }
 
 /* ---------------------------------------------------- catálogo com cache
@@ -722,7 +723,7 @@ async function catalogo(req, env, ctx, cors) {
 }
 async function limparCatalogo(env) {
   MEM_CAT.corpo = "";
-  await fs(env, "/config/versao", { method: "PATCH", body: JSON.stringify({ fields: { v: { timestampValue: new Date().toISOString() } } }) });
+  await fs(env, "/config/versao?updateMask.fieldPaths=v", { method: "PATCH", body: JSON.stringify({ fields: { v: { timestampValue: new Date().toISOString() } } }) });
 }
 
 async function expirarPendentes(env) {

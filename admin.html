@@ -719,7 +719,7 @@ function normalizarFoto(url){
 /* ---------- camada de dados: mesma interface para Firebase e GitHub ---------- */
 const PADRAO_LOJA = {loja:"PopZin", whatsapp:"", freteGratisAcima:120, descontoPix:0.05, fretes:{"Sul / Sudeste / Centro-Oeste":15,"Norte / Nordeste":30}, linkGrupoVip:"#", instagram:"#", precoChaveiro:1};
 /* avisa o servidor que o catálogo mudou (o site lê o catálogo pelo servidor, que guarda uma cópia) */
-const novaVersaoCat = () => fs("config/versao", {method:"PATCH", body:JSON.stringify({fields:{v:{timestampValue:new Date().toISOString()}}})}).catch(() => {});
+const novaVersaoCat = () => fs("config/versao?updateMask.fieldPaths=v", {method:"PATCH", body:JSON.stringify({fields:{v:{timestampValue:new Date().toISOString()}}})}).catch(() => {});
 const BD = modoFB ? {
   async lerProdutos(){ return (await fsListar("produtos")).sort((a,b)=>a.id-b.id); },
   async salvarProduto(p){ await fs(`produtos/${+p.id}`, {method:"PATCH", body:docJSON(p)}); novaVersaoCat(); },
@@ -1370,8 +1370,13 @@ function botaoAvisos(){
   const ok = "Notification" in window && Notification.permission === "granted";
   b.textContent = ok ? "🔔 Avisos ligados" : "🔕 Ligar avisos";
 }
+let vigiaMarca;
 async function vigiar(){
   try{
+    // 1 leitura a cada 45 s: o servidor marca config/versao.pago quando um pagamento é aprovado; só então lê os pedidos
+    const d = await fs("config/versao"), marca = d?.fields?.pago?.timestampValue || "";
+    if(vigiaPagos !== null && marca === vigiaMarca) return;
+    vigiaMarca = marca;
     const desde = new Date(Date.now() - 3*864e5);
     const pagos = (await fsConsulta("pedidos", desde)).filter(p => p.origem === "site" && CONTA.includes(p.status));
     if(vigiaPagos === null){ vigiaPagos = new Set(pagos.map(p => p.id)); return; }      // 1ª leitura: só memoriza
