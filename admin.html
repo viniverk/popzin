@@ -52,6 +52,14 @@
   .margem{display:block;font-size:.75rem;font-weight:700}
   .margem.boa{color:#2e9e5b} .margem.media{color:#b35c00} .margem.ruim{color:#c62828}
   .cartao-lucro .aviso-custo{margin-top:8px}
+  .abas-ped{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
+  .abas-ped button{border:1.5px solid var(--borda,#e6e1f5);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer;color:inherit}
+  .abas-ped button.on{background:var(--cor,#7b2ff7);border-color:var(--cor,#7b2ff7);color:#fff}
+  .abas-ped button b{display:inline-block;min-width:18px;margin-left:4px;padding:0 6px;border-radius:999px;background:#f3effa;color:#1d1640;font-size:.78rem}
+  .abas-ped button b.alerta{background:#c62828;color:#fff}
+  .btn-prox{display:block;width:100%;margin-top:6px;padding:7px 10px;border:0;border-radius:10px;font:inherit;font-weight:800;font-size:.85rem;cursor:pointer;background:var(--cor,#7b2ff7);color:#fff}
+  tr.atraso-1 td:first-child{box-shadow:inset 4px 0 0 #f0a500} tr.atraso-2 td:first-child{box-shadow:inset 4px 0 0 #c62828}
+  .atraso{display:inline-block;margin-top:4px;border-radius:999px;padding:1px 8px;font-size:.72rem;font-weight:800;background:#fff3d6;color:#8a5a00} .atraso.forte{background:#fde4e4;color:#b71c1c}
   th.ord{cursor:pointer;user-select:none;white-space:nowrap}
   th.ord:hover{color:var(--cor)}
   th.ord::after{content:" ↕";opacity:.35}
@@ -274,9 +282,10 @@
       <div class="cartao larga"><h3>📍 De onde vêm as visitas</h3><div id="vOrigens"></div></div>
       <div class="cartao larga">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
-          <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroResp" title="Filtrar por responsável" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select><select id="vFiltroAnd" title="Filtrar por andamento" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
+          <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroResp" title="Filtrar por responsável" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
           <button type="button" class="btn sec" id="vRelPreparo" style="padding:6px 12px;font-size:.85rem" title="Pedidos pagos e em preparo, com todos os itens, para a equipe embalar">📋 Relatório de preparo</button>
           <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></span></div>
+        <div id="vAbasPed" class="abas-ped"></div>
         <div class="ajuda">Marque o andamento de cada pedido. O <b>faturamento</b> conta só os marcados como <b>pago</b> ou <b>enviado</b>.</div>
         <div id="vPedidos" style="overflow-x:auto"></div>
       </div>
@@ -1346,6 +1355,19 @@ const CONTA = ["pago","preparo","enviado","entregue"];            // estados que
 const opcoesStatus = p => p.origem === "site"
   ? ["aguardando","pago","preparo","enviado","entregue","expirado","cancelado"]
   : ["novo","pago","preparo","enviado","entregue","cancelado"];
+/* pedidos ainda em andamento (pago, em preparo, enviado/pronto p/ retirar), de qualquer data: aparecem sempre na lista */
+async function fsAbertos(){
+  const r = await fetch(`${FS}:runQuery`, {method:"POST", headers:{Authorization:`Bearer ${await fbToken()}`, "Content-Type":"application/json"},
+    body:JSON.stringify({structuredQuery:{from:[{collectionId:"pedidos"}], where:{fieldFilter:{field:{fieldPath:"status"}, op:"IN",
+      value:{arrayValue:{values:[{stringValue:"pago"},{stringValue:"preparo"},{stringValue:"enviado"}]}}}}, limit:300}})});
+  if(!r.ok) throw new Error(`Firebase ${r.status}`);
+  return (await r.json()).filter(x => x.document).map(({document:d}) => {
+    let json = {}; try{ json = JSON.parse(d.fields.json?.stringValue || "{}"); }catch(e){}
+    return {...json, id:d.name.split("/").pop(), criado:new Date(d.fields.criado?.timestampValue || d.createTime),
+            status:d.fields.status?.stringValue || "novo", token:d.fields.token?.stringValue || "", extra:true};
+  }).filter(p => !(p.status === "enviado" && p.entrega !== "retirada" && Date.now() - p.criado > 45*864e5));   // envios antigos: já devem ter chegado
+}
+const acharPed = id => vendasCache?.pedidos.find(x => x.id === id) || vendasCache?.extras?.find(x => x.id === id);
 async function fsConsulta(colecao, desde){
   const r = await fetch(`${FS}:runQuery`, {method:"POST", headers:{Authorization:`Bearer ${await fbToken()}`, "Content-Type":"application/json"},
     body:JSON.stringify({structuredQuery:{from:[{collectionId:colecao}],
@@ -1420,8 +1442,9 @@ async function carregarVendas(){
   const desde = new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate() - (dias-1));
   $("#vKpis").innerHTML = `<div class="vazio-v">Carregando...</div>`;
   try{
-    const [eventos, pedidos] = await Promise.all([fsConsulta("eventos", desde), fsConsulta("pedidos", desde)]);
-    vendasCache = {eventos, pedidos, dias, desde};
+    const [eventos, pedidos, abertos] = await Promise.all([fsConsulta("eventos", desde), fsConsulta("pedidos", desde), fsAbertos().catch(() => [])]);
+    const noPeriodo = new Set(pedidos.map(p => p.id));
+    vendasCache = {eventos, pedidos, dias, desde, extras: abertos.filter(p => !noPeriodo.has(p.id))};
     desenharVendas();
     buscarTaxasMP(pedidos);
     // lista de espera do lançamento: escondida do painel depois do lançamento (os dados continuam no banco)
@@ -1568,7 +1591,7 @@ $("#vRelPreparo").onclick = async () => {
   catch(e){ w.close(); toast(e.message, true); }
 };
 $("#vFiltroResp").onchange = () => { filtResp = $("#vFiltroResp").value; desenharVendas(); };
-$("#vFiltroAnd").onchange = () => { filtPed = $("#vFiltroAnd").value; desenharVendas(); };
+$("#vAbasPed").onclick = e => { const b = e.target.closest("[data-abaped]"); if(!b) return; filtPed = b.dataset.abaped; desenharVendas(); };
 $("#vResumoGrupo").onclick = async () => {
   if(!vendasCache) return toast("Carregando os pedidos… tente de novo em instantes.", true);
   const txt = resumoGeral();
@@ -1591,11 +1614,34 @@ const quemSou = () => { const e = String(fbSessao?.email || "").toLowerCase(); r
 const pontosRet = () => (Array.isArray(loja.pontosRetirada) ? loja.pontosRetirada : []).filter(p => p && p.id && p.nome);
 const nomePonto = p => pontosRet().find(x => x.id === p.retiradaPonto)?.nome || "";
 /* ordenação da tabela de pedidos (clique no título da coluna; clicar de novo inverte) */
-let ordPed = {col:"quando", dir:"desc"}, filtPed = "";
-const NOMES_AND = {abertos:"⏳ Em aberto (pago + em preparo)", novo:"🟡 Novo (WhatsApp)", aguardando:"⏳ Aguardando Pix", pago:"✅ Pago", preparo:"🛠️ Em preparo",
-  enviado:"📦 Enviado / pronto p/ retirar", entregue:"🏠 Entregue / retirado", expirado:"⌛ Expirado", cancelado:"✖️ Cancelado"};
-let filtResp = "";
-const passaFiltroPed = p => (!filtPed || (filtPed === "abertos" ? ["pago","preparo"].includes(p.status) : p.status === filtPed))
+let ordPed = {col:"quando", dir:"desc"}, filtPed = "andamento", filtResp = "";
+/* abas rápidas da lista de pedidos */
+const ABAS_PED = [
+  ["andamento", "📋 Em andamento", p => ["novo","pago","preparo"].includes(p.status) || (p.status === "enviado" && p.entrega === "retirada")],
+  ["novo", "💬 Novos (WhatsApp)", p => p.status === "novo"],
+  ["preparar", "🛠️ A preparar", p => ["pago","preparo"].includes(p.status)],
+  ["retirar", "🏪 Prontos p/ retirar", p => p.status === "enviado" && p.entrega === "retirada"],
+  ["enviados", "📦 Enviados", p => p.status === "enviado" && p.entrega !== "retirada"],
+  ["concluidos", "✅ Concluídos", p => p.status === "entregue"],
+  ["outros", "⌛ Aguardando / expirados / cancelados", p => ["aguardando","expirado","cancelado"].includes(p.status)],
+  ["todos", "Todos", () => true]];
+/* atraso: há quantos dias o pedido está parado no andamento atual (0 = ok, 1 = atenção, 2 = atrasado) */
+function atrasoPed(p){
+  const ultima = (p.historico||[]).filter(h => h.status === p.status).at(-1);
+  const desde = Date.parse(ultima?.em || "") || +p.criado || Date.now(), d = (Date.now() - desde) / 864e5;
+  const lim = p.status === "novo" ? [1, 2] : ["pago","preparo"].includes(p.status) ? [2, 4] : p.status === "enviado" && p.entrega === "retirada" ? [5, 10] : null;
+  return {nivel: !lim ? 0 : d >= lim[1] ? 2 : d >= lim[0] ? 1 : 0, dias: Math.floor(d)};
+}
+/* próximo passo do pedido, num toque */
+function proximoPasso(p){
+  const ret = p.entrega === "retirada";
+  if(p.status === "novo") return ["pago", "✅ Recebi o pagamento"];
+  if(p.status === "pago") return ["preparo", "🛠️ Começar preparo"];
+  if(p.status === "preparo") return ["enviado", ret ? "🏪 Pronto p/ retirar" : "📦 Marcar enviado"];
+  if(p.status === "enviado") return ["entregue", ret ? "✅ Cliente retirou" : "✅ Entregue"];
+  return null;
+}
+const passaFiltroPed = p => (ABAS_PED.find(a => a[0] === filtPed) || ABAS_PED[0])[2](p)
   && (!filtResp || (filtResp === "-" ? !p.resp : p.resp === filtResp));
 const ORDEM_STATUS = ["novo","aguardando","pago","preparo","enviado","entregue","expirado","cancelado"];
 function ordenarPedidos(lista){
@@ -1692,30 +1738,32 @@ function desenharVendas(){
 
   // pedidos
   const fila = pedidos.filter(p => p.status === "pago").length;
-  { const cont = st => st === "abertos" ? pedidos.filter(p => ["pago","preparo"].includes(p.status)).length : pedidos.filter(p => p.status === st).length;
-    $("#vFiltroAnd").innerHTML = `<option value="">Todos os andamentos (${pedidos.length})</option>` +
-      Object.entries(NOMES_AND).filter(([k]) => k === "abertos" || cont(k) || k === filtPed).map(([k,t]) => `<option value="${k}" ${k === filtPed ? "selected" : ""}>${t} (${cont(k)})</option>`).join(""); }
-  { const nomes = [...new Set([...equipe().map(x => x.nome), ...pedidos.map(p => p.resp).filter(Boolean)])];
-    const cnt = n => pedidos.filter(p => n === "-" ? !p.resp : p.resp === n).length;
+  const todosPed = [...pedidos, ...(vendasCache.extras || [])];
+  $("#vAbasPed").innerHTML = ABAS_PED.map(([k, t, f]) => { const lst = todosPed.filter(f), n = lst.length, at = lst.filter(p => atrasoPed(p).nivel).length;
+    return (n || k === filtPed || k === "andamento" || k === "todos") ? `<button type="button" data-abaped="${k}" class="${k === filtPed ? "on" : ""}">${t}<b class="${at && k !== "todos" ? "alerta" : ""}" title="${at ? `${at} parado(s) há mais tempo que o normal` : ""}">${n}</b></button>` : ""; }).join("");
+  { const nomes = [...new Set([...equipe().map(x => x.nome), ...todosPed.map(p => p.resp).filter(Boolean)])];
+    const naAba = p => (ABAS_PED.find(a => a[0] === filtPed) || ABAS_PED[0])[2](p);
+    const cnt = n => todosPed.filter(p => (n === "-" ? !p.resp : p.resp === n) && naAba(p)).length;
     $("#vFiltroResp").innerHTML = `<option value="">👥 Todos os responsáveis</option><option value="-" ${filtResp === "-" ? "selected" : ""}>Sem responsável (${cnt("-")})</option>` +
       nomes.map(n => `<option value="${esc(n)}" ${n === filtResp ? "selected" : ""}>👤 ${esc(n)} (${cnt(n)})</option>`).join(""); }
-  const pedidosVis = pedidos.filter(passaFiltroPed);
+  const pedidosVis = todosPed.filter(passaFiltroPed);
   $("#vPedidos").innerHTML = (fila ? `<div class="msg ok" style="margin-bottom:10px">✅ ${fila} pedido(s) pago(s) esperando preparo.</div>` : "") +
     (pedidosVis.length ? `<table><thead><tr>${[["quando","Quando"],["cliente","Cliente"],["itens","Itens"],["total","Total"],["andamento","Andamento"]].map(([k,t]) =>
       `<th class="ord ${ordPed.col === k ? ordPed.dir : ""}" data-ordped="${k}" title="Ordenar por ${t.toLowerCase()}">${t}</th>`).join("")}</tr></thead><tbody>${
-    ordenarPedidos(pedidosVis).map(p => { const c = p.cliente || {}; return `<tr>
-      <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : `💬 WhatsApp${/^pzw/i.test(p.id||"") ? `<br>${esc(String(p.id).toUpperCase())}` : ""}`}</small></td>
+    ordenarPedidos(pedidosVis).map(p => { const c = p.cliente || {}, at = atrasoPed(p), prox = proximoPasso(p); return `<tr class="${at.nivel ? `atraso-${at.nivel}` : ""}">
+      <td>${p.criado.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}<br><small style="color:var(--suave)">${p.origem==="site" ? `${p.pagamento==="cartao" ? `💳 Cartão${p.cartao?.tipo==="debit_card" ? " débito" : ` ${p.cartao?.parcelas||1}x`}` : "⚡ Pix"} no site<br>${esc((p.id||"").toUpperCase())}` : `💬 WhatsApp${/^pzw/i.test(p.id||"") ? `<br>${esc(String(p.id).toUpperCase())}` : ""}`}</small>${at.nivel ? `<br><span class="atraso ${at.nivel === 2 ? "forte" : ""}" title="Tempo parado neste andamento">⚠️ parado há ${at.dias} dia${at.dias === 1 ? "" : "s"}</span>` : ""}${p.extra ? `<br><small style="color:var(--suave);font-size:.7rem">fora do período</small>` : ""}</td>
       <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA${nomePonto(p) ? ` · ${esc(nomePonto(p).split(/\s+[—-]\s+/)[0])}` : ""}</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a> <button type="button" data-editartel="${esc(p.id)}" title="Corrigir o WhatsApp do cliente" style="border:0;background:none;cursor:pointer;padding:0 2px;font-size:.85rem">✏️</button>
           ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
         : `<small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}</td>
       <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
+        ${prox ? `<button type="button" class="btn-prox" data-prox="${p.id}" data-prox-st="${prox[0]}">${prox[1]}</button>` : ""}
         <div style="margin-top:6px"><select class="st" data-resp="${p.id}" title="Quem prepara / entrega este pedido" style="${p.resp ? "" : "color:var(--suave)"}"><option value="">👤 Responsável…</option>${[...new Set([...equipe().map(x => x.nome), ...(p.resp ? [p.resp] : [])])].map(n => `<option value="${esc(n)}" ${n === p.resp ? "selected" : ""}>👤 ${esc(n)}</option>`).join("")}</select></div>
         ${(() => { const h = (p.historico||[]).filter(x => x.por).at(-1); return h ? `<small style="display:block;color:var(--suave);font-size:.72rem;margin-top:3px">${esc(STATUS[h.status] || h.status)} por ${esc(h.por)} · ${new Date(h.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}</small>` : ""; })()}
         ${telZap(c.telefone) ? `<div style="margin-top:6px"><a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(resumoPedido(p))}" title="Abre o seu WhatsApp com o resumo pronto para enviar">📤 Enviar resumo</a></div>` : ""}
         ${p.origem==="site" && p.entrega !== "retirada" && ["enviado","entregue"].includes(p.status) ? `<div style="margin-top:6px;display:flex;gap:4px"><input class="st" style="width:120px" placeholder="rastreio" value="${esc(p.rastreio||"")}" data-rastreio="${p.id}"><button class="btn sec" style="padding:4px 8px;font-size:.8rem" data-salvarrastreio="${p.id}">ok</button></div>` : ""}</td>
-    </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">${filtPed && pedidos.length ? "Nenhum pedido com esse andamento no período." : "Nenhum pedido no período."}</div>`);
+    </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">${filtPed === "andamento" ? "🎉 Nenhum pedido em andamento." : "Nenhum pedido nesta aba."}</div>`);
 }
 const telZap = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11 ? "55" + d : ""; };
 /* texto do resumo que vai para o WhatsApp do cliente (abre no seu WhatsApp; você confere e envia) */
@@ -1762,13 +1810,15 @@ async function gravarPedido(id, mudar){
   return {antes, dados};
 }
 $("#vPedidos").onclick = async e => {
+  const px = e.target.closest("[data-prox]");
+  if(px){ px.disabled = true; px.textContent = "Salvando…"; await mudarStatusPedido(px.dataset.prox, px.dataset.proxSt); return; }
   const th = e.target.closest("[data-ordped]");
   if(th){ const k = th.dataset.ordped;
     ordPed = ordPed.col === k ? {col:k, dir: ordPed.dir === "asc" ? "desc" : "asc"} : {col:k, dir: k === "quando" || k === "total" ? "desc" : "asc"};
     desenharVendas(); return; }
   const et = e.target.closest("[data-editartel]");
   if(et){
-    const id = et.dataset.editartel, p = vendasCache.pedidos.find(x => x.id === id);
+    const id = et.dataset.editartel, p = acharPed(id);
     const novo = prompt(`WhatsApp correto de ${p?.cliente?.nome || "cliente"} (com DDD):`, fmtTel(p?.cliente?.telefone));
     if(novo === null) return;
     let d = novo.replace(/\D/g,""); if(d.length > 11 && d.startsWith("55")) d = d.slice(2);
@@ -1784,14 +1834,14 @@ $("#vPedidos").onclick = async e => {
   }
   const b = e.target.closest("[data-salvarrastreio]"); if(!b) return;
   const id = b.dataset.salvarrastreio, val = $(`[data-rastreio="${id}"]`).value;
-  try{ await gravarPedido(id, {rastreio: val}); const p = vendasCache.pedidos.find(x => x.id === id); if(p) p.rastreio = val.trim().toUpperCase();
+  try{ await gravarPedido(id, {rastreio: val}); const p = acharPed(id); if(p) p.rastreio = val.trim().toUpperCase();
        const av = p?.origem === "site" && p.status === "enviado" ? await avisarCliente(id) : null;
        toast(av?.enviado ? `Rastreio salvo e enviado por e-mail para ${av.para} ✅` : "Rastreio salvo — o cliente já vê na página do pedido ✅"); }
   catch(err){ toast(err.message, true); }
 };
 $("#vPedidos").onchange = async e => {
   const r = e.target.closest("[data-resp]");
-  if(r){ const id = r.dataset.resp, nome = r.value, ped = vendasCache.pedidos.find(x => x.id === id);
+  if(r){ const id = r.dataset.resp, nome = r.value, ped = acharPed(id);
     try{ const doc = await fs(`pedidos/${id}`); let dados = {}; try{ dados = JSON.parse(doc.fields.json.stringValue); }catch(err){}
       dados.resp = nome; dados.historico = [...(dados.historico||[]), {resp: nome || "(nenhum)", em: new Date().toISOString(), por: quemSou()}];
       await fs(`pedidos/${id}?updateMask.fieldPaths=json`, {method:"PATCH", body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(dados)}}})});
@@ -1799,8 +1849,10 @@ $("#vPedidos").onchange = async e => {
     catch(err){ toast(err.message, true); }
     return; }
   const s = e.target.closest("[data-pedido]"); if(!s) return;
-  const id = s.dataset.pedido, novo = s.value;
-  const ped = vendasCache.pedidos.find(x => x.id === id);
+  await mudarStatusPedido(s.dataset.pedido, s.value);
+};
+async function mudarStatusPedido(id, novo){
+  const ped = acharPed(id);
   try{
     const {antes, dados: dadosNovos} = await gravarPedido(id, {status: novo});
     if(ped){ ped.status = novo; ped.historico = dadosNovos.historico; }
@@ -1827,7 +1879,7 @@ $("#vPedidos").onchange = async e => {
     if(esperaRastreio){ toast("Digite o código de rastreio e clique em ok — o cliente recebe o e-mail de envio (ou clique ok vazio para avisar sem código)"); setTimeout(() => $(`[data-rastreio="${id}"]`)?.focus(), 100); return; }
     toast((sinal > 0 ? "Venda confirmada ✅ — vendidos atualizados" : sinal < 0 ? "Pedido saiu das vendas — vendidos descontados" : `Pedido: ${STATUS[novo]} ✅`) + (av?.enviado ? ` · e-mail enviado para ${av.para}` : ""));
   }catch(err){ toast(err.message, true); }
-};
+}
 
 /* ---------- tipos (abas da loja) e coleções ---------- */
 const TIPOS_PADRAO = [{id:"animal", nome:"Animais", emoji:"🐾"}, {id:"mini", nome:"Minis", emoji:"🧸"}, {id:"dino", nome:"Dinos", emoji:"🦖"}];
