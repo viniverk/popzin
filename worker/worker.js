@@ -585,7 +585,7 @@ async function statusPedido(id, t, env) {
   return {
     id, status: ped.status, criado: d.criado, expiraEm: d.expiraEm, total: d.total, frete: d.frete, regiao: d.regiao,
     itens: (d.itens || []).map(i => ({ nome: i.nome, q: i.q, chaveiro: i.chaveiro, un: i.un })),
-    rastreio: d.rastreio || "", historico: d.historico || [], primeiroNome: (d.cliente?.nome || "").split(" ")[0],
+    rastreio: d.rastreio || "", historico: (d.historico || []).filter(h => h && h.status).map(h => ({ status: h.status, em: h.em })), primeiroNome: (d.cliente?.nome || "").split(" ")[0],
     pagamento: d.pagamento || "pix", entrega: d.entrega || "", retiradaLocal: d.retiradaLocal || "", cartao: d.cartao ? { parcelas: d.cartao.parcelas, final: d.cartao.final, tipo: d.cartao.tipo } : null,
     ...(ped.status === "aguardando" ? { qr: d.qr, qrImg: d.qrImg } : {}),
   };
