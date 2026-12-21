@@ -1807,7 +1807,8 @@ function historicoPedido(p){
   const f = d => d ? new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}) : "";
   const ev = [{em: +p.criado, txt: `🧾 Pedido criado ${p.origem === "site" ? `no site (${p.pagamento === "cartao" ? "cartão" : "Pix"})` : "pelo WhatsApp"}`}];
   (p.historico||[]).forEach(h => {
-    if(h.status) ev.push({em: Date.parse(h.em), txt: `${STATUS[h.status] || h.status}${h.por ? ` — por ${esc(h.por)}` : h.status === "pago" && p.origem === "site" ? " — automático (Mercado Pago)" : ""}`});
+    const nomeSt = p.entrega === "retirada" && h.status === "enviado" ? "🏪 Pronto p/ retirar" : p.entrega === "retirada" && h.status === "entregue" ? "🏠 Retirado" : STATUS[h.status] || h.status;
+    if(h.status) ev.push({em: Date.parse(h.em), txt: `${nomeSt}${h.por ? ` — por ${esc(h.por)}` : h.status === "pago" && p.origem === "site" ? " — automático (Mercado Pago)" : ""}`});
     else if("resp" in h) ev.push({em: Date.parse(h.em), txt: `👤 Responsável: ${esc(h.resp)}${h.por ? ` — por ${esc(h.por)}` : ""}`});
   });
   const NE = {pago:"pagamento confirmado", preparo:"em preparo", enviado:"enviado / pronto p/ retirar", entregue:"entregue", cancelado:"cancelado"};
