@@ -436,6 +436,7 @@ if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00
   .estoque-info{font-size:.82rem;font-weight:800;color:#2e9e5b}
   .estoque-info.pouco{color:#c25700}
   .ultimas{position:absolute;left:8px;bottom:8px;background:#c25700;color:#fff;font-size:.68rem;font-weight:800;border-radius:99px;padding:3px 8px;z-index:2;pointer-events:none}
+  .ultimas.acima{bottom:38px} @media (max-width:640px){.ultimas{left:6px;bottom:6px}.ultimas.acima{bottom:30px}}
   .btn-avulso{background:none;border:0;color:var(--cor);font:800 .85rem Nunito,sans-serif;cursor:pointer;padding:6px 0 0;text-decoration:underline;text-underline-offset:3px}
 </style>
 </head>
@@ -993,7 +994,7 @@ function card(p){
       ${foto ? `<img src="${mini(foto)}" alt="${escH(p.nome)}" loading="lazy" data-foto-de="${p.id}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig)this.src=this.dataset.orig" data-orig="${foto}">` : (p.emoji||'🐾')}
       ${selo}
       ${pontosGal(galeriaCard(p, cAtual).length)}
-      ${!esg && !p.encomenda && +p.estoque > 0 && +p.estoque <= 5 && !semPrecos() ? `<span class="ultimas">🔥 ${+p.estoque === 1 ? "Última unidade!" : `Últimas ${+p.estoque}!`}</span>` : ""}
+      ${!esg && !p.encomenda && +p.estoque > 0 && +p.estoque <= 5 && !semPrecos() ? `<span class="ultimas${+p.vendidos > 0 ? " acima" : ""}">⚡ ${+p.estoque === 1 ? "Última unidade!" : `Últimas ${+p.estoque}!`}</span>` : ""}
       <button class="fav" data-fav="${p.id}" title="Favoritar">${favs.includes(p.id)?"❤️":"🤍"}</button>
       ${+p.vendidos > 0 ? `<span class="vendidos">🔥 ${(+p.vendidos).toLocaleString("pt-BR")} vendido${+p.vendidos>1?"s":""}</span>` : ""}
     </div>
