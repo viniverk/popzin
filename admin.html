@@ -53,6 +53,10 @@
   .margem.boa{color:#2e9e5b} .margem.media{color:#b35c00} .margem.ruim{color:#c62828}
   .cartao-lucro .aviso-custo{margin-top:8px}
   .abas-ped{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 6px}
+  .it-ped{display:flex;gap:8px;align-items:center;margin:3px 0} .mini-it{width:38px;height:38px;border-radius:8px;object-fit:cover;flex:0 0 auto;background:#f3effa;display:inline-grid;place-items:center;font-size:1.1rem}
+  .mini-it.peq{width:24px;height:24px;font-size:.8rem;border-radius:6px} .it-comp{display:flex;gap:3px;flex-wrap:wrap;margin-top:3px}
+  .hist-ped{margin-top:6px} .hist-ped summary{cursor:pointer;color:var(--suave);font-size:.8rem}
+  .tl-ped{margin:6px 0 0;padding-left:16px;font-size:.78rem;color:var(--txt,#2a1f4a);display:grid;gap:3px} .tl-ped b{font-weight:700;color:var(--suave)}
   .nota-int{background:#fff6d6;border-radius:8px;padding:5px 8px;font-size:.8rem;cursor:pointer;white-space:pre-wrap}
   .link-nota{border:0;background:none;color:var(--suave);font:inherit;font-size:.78rem;cursor:pointer;padding:0;text-decoration:underline}
   /* celular: cada pedido vira um cartão */
@@ -1778,7 +1782,8 @@ function desenharVendas(){
       <td>${p.entrega === "retirada" ? `<span class="pill" style="background:#2e9e5b;margin-bottom:4px;display:inline-block">🏪 RETIRADA${nomePonto(p) ? ` · ${esc(nomePonto(p).split(/\s+[—-]\s+/)[0])}` : ""}</span><br>` : ""}${c.nome ? `<b>${esc(c.nome)}</b><br><a href="https://wa.me/55${esc((c.telefone||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""))}" target="_blank" rel="noopener">💬 ${esc(fmtTel(c.telefone))}</a> <button type="button" data-editartel="${esc(p.id)}" title="Corrigir o WhatsApp do cliente" style="border:0;background:none;cursor:pointer;padding:0 2px;font-size:.85rem">✏️</button>
           ${c.rua ? `<details><summary style="cursor:pointer;color:var(--suave);font-size:.8rem">endereço e CPF</summary><small>${esc(c.rua)}, ${esc(c.numero)}${c.complemento?` — ${esc(c.complemento)}`:""}<br>${esc(c.bairro)} · ${esc(c.cidade)}/${esc(c.uf)}<br>CEP ${esc(c.cep)} · CPF ${esc(c.cpf)}<br>${esc(c.email)}</small></details>` : `<br><small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}`
         : `<small style="color:var(--suave)">${esc(p.regiao||"")}</small>`}</td>
-      <td>${(p.itens||[]).map(i => `${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}`).join("<br>")}${p.obs?`<br><small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}</td>
+      <td>${(p.itens||[]).map(i => `<div class="it-ped">${miniItem(i)}<span>${i.q}× ${esc(i.nome)}${i.chaveiro?" 🔑":""}${Array.isArray(i.componentes) ? `<span class="it-comp">${i.componentes.map(c => miniItem(c, true)).join("")}</span>` : ""}</span></div>`).join("")}${p.obs?`<small style="color:var(--suave)">“${esc(p.obs)}”</small>`:""}
+        <details class="hist-ped"><summary>🕓 Histórico</summary>${historicoPedido(p)}</details></td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
         ${prox ? `<button type="button" class="btn-prox" data-prox="${p.id}" data-prox-st="${prox[0]}">${prox[1]}</button>` : ""}
@@ -1790,6 +1795,29 @@ function desenharVendas(){
     </tr>`; }).join("")}</tbody></table>` : `<div class="vazio-v">${buscaPed.trim() ? "Nenhum pedido encontrado nesta busca (procura nos pedidos do período e nos em andamento)." : filtPed === "andamento" ? "🎉 Nenhum pedido em andamento." : "Nenhum pedido nesta aba."}</div>`);
 }
 const telZap = t => { const d = String(t||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,""); return d.length === 10 || d.length === 11 ? "55" + d : ""; };
+/* miniatura do item (foto da cor, se tiver; senão a foto do produto) */
+function miniItem(i, pequena){
+  const pr = produtos.find(x => +x.id === +i.id); if(!pr) return pequena ? "" : `<span class="mini-it">🐾</span>`;
+  const cor = (pr.cores||[]).find(c => c && (c.id === i.corId || c.nome === i.cor || c.id === i.cor));
+  const f = cor?.foto || pr.foto || (pr.fotos||[])[0];
+  return f ? `<img class="mini-it${pequena ? " peq" : ""}" src="${esc(f)}" alt="" loading="lazy" title="${esc(pr.nome)}">` : `<span class="mini-it${pequena ? " peq" : ""}" title="${esc(pr.nome)}">${esc(pr.emoji || "🐾")}</span>`;
+}
+/* linha do tempo do pedido: criação, pagamento, cada mudança (com quem fez), e-mails e avisos */
+function historicoPedido(p){
+  const f = d => d ? new Date(d).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}) : "";
+  const ev = [{em: +p.criado, txt: `🧾 Pedido criado ${p.origem === "site" ? `no site (${p.pagamento === "cartao" ? "cartão" : "Pix"})` : "pelo WhatsApp"}`}];
+  (p.historico||[]).forEach(h => {
+    if(h.status) ev.push({em: Date.parse(h.em), txt: `${STATUS[h.status] || h.status}${h.por ? ` — por ${esc(h.por)}` : h.status === "pago" && p.origem === "site" ? " — automático (Mercado Pago)" : ""}`});
+    else if("resp" in h) ev.push({em: Date.parse(h.em), txt: `👤 Responsável: ${esc(h.resp)}${h.por ? ` — por ${esc(h.por)}` : ""}`});
+  });
+  const NE = {pago:"pagamento confirmado", preparo:"em preparo", enviado:"enviado / pronto p/ retirar", entregue:"entregue", cancelado:"cancelado"};
+  Object.entries(p.emails||{}).forEach(([k, em]) => ev.push({em: Date.parse(em), txt: `✉️ E-mail ao cliente: ${NE[k.split(":")[0]] || k}${k.includes(":") ? ` (rastreio ${esc(k.split(":")[1])})` : ""}`}));
+  if(p.avisoLoja) ev.push({em: Date.parse(p.avisoLoja), txt: "🔔 Aviso de pedido enviado para a loja"});
+  if(p.taxaMp !== undefined) ev.push({em: null, txt: `💳 Taxa do Mercado Pago: ${brl(+p.taxaMp)}`});
+  if(p.cliente?.telefoneAntes) ev.push({em: null, txt: `✏️ WhatsApp corrigido (antes: ${esc(fmtTel(p.cliente.telefoneAntes))})`});
+  const ord = ev.filter(e => e.em).sort((a,b) => a.em - b.em).concat(ev.filter(e => !e.em));
+  return `<ol class="tl-ped">${ord.map(e => `<li>${e.em ? `<b>${f(e.em)}</b> ` : ""}${e.txt}</li>`).join("")}</ol>`;
+}
 /* lembrete para o cliente que ainda não retirou */
 function lembreteRetirada(p){
   const nome = String(p.cliente?.nome || "").trim().split(/\s+/)[0], num = String(p.numero || p.id || "").toUpperCase();
