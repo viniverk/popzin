@@ -2103,7 +2103,8 @@ $("#btnAddFrete").onclick = () => linhaFrete();
 /* ---------- banners do carrossel ---------- */
 function opcoesLinkBanner(atual){
   const ops = [["#catalogo","📦 Ir para o catálogo"],["#tipo=lancamentos","🚀 Abrir a aba de Lançamentos/campanha"],
-    ...tiposLoja().map(t => [`#tipo=${t.id}`, `${t.emoji||""} Abrir a aba ${t.nome}`]),["wa","💬 Abrir o WhatsApp da loja"],["url","🔗 Outro link (digite abaixo)"]];
+    ...tiposLoja().map(t => [`#tipo=${t.id}`, `${t.emoji||""} Abrir a aba ${t.nome}`]),
+    ...listaColecoes().map(c => [`#colecao=${encodeURIComponent(c)}`, `📚 Abrir a coleção ${c}`]),["wa","💬 Abrir o WhatsApp da loja"],["url","🔗 Outro link (digite abaixo)"]];
   const ehUrl = atual && !ops.some(([v]) => v === atual);
   return ops.map(([v,n]) => `<option value="${esc(v)}" ${(v === atual || (ehUrl && v === "url")) ? "selected" : ""}>${esc(n)}</option>`).join("");
 }

@@ -752,6 +752,7 @@ function linkBanner(l){
   if(!l || l === "#catalogo") return {href:"#catalogo"};
   if(l === "wa") return CONFIG.whatsapp ? {href: wa("Olá! Vi o banner no site da PopZin 😊"), ext:true} : {href:"#catalogo"};
   if(l.startsWith("#tipo=")) return {href:"#catalogo", tipo: l.slice(6)};
+  if(l.startsWith("#colecao=")) return {href:"#catalogo", colecao: decodeURIComponent(l.slice(9))};
   return /^https?:\/\//.test(l) ? {href:l, ext:true} : {href:"#catalogo"};
 }
 function montarCarrossel(){
@@ -759,7 +760,7 @@ function montarCarrossel(){
   const trilho = $("#carTrilho");
   trilho.querySelectorAll(".car-extra,.car-clone").forEach(x => x.remove());
   bs.forEach((b,i) => {
-    const L = linkBanner(b.link), alvo = `href="${escH(L.href)}"${L.ext ? ' target="_blank" rel="noopener"' : ""}${L.tipo ? ` data-irtipo="${escH(L.tipo)}"` : ""}`;
+    const L = linkBanner(b.link), alvo = `href="${escH(L.href)}"${L.ext ? ' target="_blank" rel="noopener"' : ""}${L.tipo ? ` data-irtipo="${escH(L.tipo)}"` : ""}${L.colecao ? ` data-ircolecao="${escH(L.colecao)}"` : ""}`;
     const img = b.imagem ? escH(b.imagem) : "";
     trilho.insertAdjacentHTML("beforeend", b.titulo
       ? `<div class="hero car-slide car-extra" aria-roledescription="slide">${img ? `<img src="${img}" alt="${escH(b.titulo)}" loading="lazy">` : ""}
@@ -817,6 +818,8 @@ $("#carrossel").addEventListener("touchstart", e => { carToque = e.touches[0].cl
 $("#carrossel").addEventListener("touchend", e => { if(carToque === null) return; const dx = e.changedTouches[0].clientX - carToque; carToque = null;
   if(Math.abs(dx) > 40) irCarrossel(carIdx + (dx < 0 ? 1 : -1)); else autoCarrossel(); }, {passive:true});
 $("#carrossel").addEventListener("click", e => {
+  const c = e.target.closest("[data-ircolecao]");
+  if(c){ estado.tipo = "todos"; estado.soFavs = false; montarFiltros(); estado.colecao = c.dataset.ircolecao; montarFiltros(); render(); return; }
   const a = e.target.closest("[data-irtipo]"); if(!a) return;
   estado.tipo = a.dataset.irtipo; montarFiltros(); render();
 });
