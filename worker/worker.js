@@ -11,7 +11,7 @@
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
      POST /taxas          painel pede as taxas do Mercado Pago dos pedidos pagos que ainda não têm
      POST /pedido-whats   site avisa que entrou um pedido pelo WhatsApp → WhatsApp para a loja
-     (cron)               a cada 5 min: expira pedidos não pagos
+     (cron)               a cada 5 min: expira pedidos não pagos (Pix em 30 min; pedido pelo WhatsApp sem confirmar em 2 h)
 
    Variáveis (Cloudflare → Worker → Settings → Variables and Secrets):
      MP_ACCESS_TOKEN   (secret) Access Token do Mercado Pago
@@ -63,7 +63,7 @@ export default {
       return json({ erro: e.publico || "Não foi possível concluir agora. Tente de novo em instantes." }, status, cors);
     }
   },
-  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); ctx.waitUntil(recuperarExpirados(env).catch(e => console.error("recuperar", e.message))); ctx.waitUntil(avisarEspera(env).catch(e => console.error("espera", e.message))); },
+  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); ctx.waitUntil(recuperarExpirados(env).catch(e => console.error("recuperar", e.message))); ctx.waitUntil(expirarWhats(env).catch(e => console.error("expirar whats", e.message))); ctx.waitUntil(avisarEspera(env).catch(e => console.error("espera", e.message))); },
 };
 
 /* ---------------------------------------------------------------- util */
@@ -685,6 +685,23 @@ async function novoPix(id, req, env, url) {
   await gravarPedidoSe(env, ped, { ...d, substituidoPor: { id: novo.id, token: novo.token } }, "expirado").catch(() => {});
   await fs(env, `/recuperar/${id}`, { method: "DELETE" }).catch(() => {});
   return { id: novo.id, token: novo.token };
+}
+/* pedido pelo WhatsApp que ninguém confirmou: expira sozinho (padrão 2 h; segredo/variável HORAS_WHATS muda);
+   se o mesmo telefone fez outro pedido depois, o anterior expira na hora (cliente clicou duas vezes) */
+async function expirarWhats(env) {
+  const horas = Math.max(+env.HORAS_WHATS || 2, 0.25);
+  const r = await fs(env, ":runQuery", { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "pedidos" }],
+    where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: "novo" } } }, limit: 200 } }) });
+  const peds = (r || []).filter(x => x.document).map(x => ({ doc: x.document, dados: lerJson(x.document) || {}, status: "novo" }))
+    .map(p => ({ ...p, id: p.doc.name.split("/").pop(), criado: Date.parse(p.doc.fields.criado?.timestampValue || p.doc.createTime || 0), tel: String(p.dados.cliente?.telefone || "").replace(/\D/g, "") }));
+  for (const p of peds) {
+    if (p.dados.origem === "site") continue;
+    const depois = p.tel && peds.find(o => o !== p && o.tel === p.tel && o.criado > p.criado);
+    if (!depois && Date.now() - p.criado < horas * 3600e3) continue;
+    const dados = { ...p.dados, historico: [...(p.dados.historico || []), { status: "expirado", em: new Date().toISOString(), por: depois ? `automático (substituído por ${depois.id.toUpperCase()})` : `automático (${horas} h sem confirmar)` }],
+      ...(depois ? { substituidoPor: { id: depois.id } } : {}) };
+    try { await gravarPedidoSe(env, p, dados, "expirado"); } catch (e) { console.error("expirar whats", p.id, e.message); }
+  }
 }
 async function limparRecuperacao(env, email) {
   if (!email) return;
