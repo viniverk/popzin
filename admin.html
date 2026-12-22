@@ -1643,13 +1643,13 @@ const casaBusca = p => { const q = buscaPed.trim().toLowerCase(); if(!q) return 
     || (dig.length >= 4 && String(c.telefone || "").replace(/\D/g,"").includes(dig)); };
 /* abas rápidas da lista de pedidos */
 const ABAS_PED = [
-  ["andamento", "📋 Em andamento", p => ["novo","pago","preparo"].includes(p.status) || (p.status === "enviado" && p.entrega === "retirada")],
-  ["novo", "💬 Novos (WhatsApp)", p => p.status === "novo"],
+  ["andamento", "📋 Em andamento", p => ["novo","pago","preparo"].includes(p.status) || (p.status === "enviado" && p.entrega === "retirada") || (p.status === "aguardando" && p.origem !== "site")],
+  ["novo", "💬 Novos (WhatsApp)", p => p.status === "novo" || (p.status === "aguardando" && p.origem !== "site")],
   ["preparar", "🛠️ A preparar", p => ["pago","preparo"].includes(p.status)],
   ["retirar", "🏪 Prontos p/ retirar", p => p.status === "enviado" && p.entrega === "retirada"],
   ["enviados", "📦 Enviados", p => p.status === "enviado" && p.entrega !== "retirada"],
   ["concluidos", "✅ Concluídos", p => p.status === "entregue"],
-  ["outros", "⌛ Aguardando / expirados / cancelados", p => ["aguardando","expirado","cancelado"].includes(p.status)],
+  ["outros", "⌛ Aguardando / expirados / cancelados", p => (p.status === "aguardando" && p.origem === "site") || ["expirado","cancelado"].includes(p.status)],
   ["todos", "Todos", () => true]];
 /* atraso: há quantos dias o pedido está parado no andamento atual (0 = ok, 1 = atenção, 2 = atrasado) */
 function atrasoPed(p){
@@ -1786,7 +1786,8 @@ function desenharVendas(){
         <details class="hist-ped"><summary>🕓 Histórico</summary>${historicoPedido(p)}</details></td>
       <td><b>${brl(p.total)}</b><br><small style="color:var(--suave)">${p.origem==="site" ? `frete ${p.frete ? brl(p.frete) : "grátis"}` : `Pix ${brl(p.totalPix)}`}</small></td>
       <td><select class="st st-${p.status}" data-pedido="${p.id}">${opcoesStatus(p).map(k=>`<option value="${k}" ${k===p.status?"selected":""}>${p.entrega==="retirada" && k==="enviado" ? "🏪 Pronto p/ retirar" : p.entrega==="retirada" && k==="entregue" ? "🏠 Retirado" : STATUS[k]}</option>`).join("")}</select>
-        ${prox ? `<button type="button" class="btn-prox" data-prox="${p.id}" data-prox-st="${prox[0]}">${prox[1]}</button>` : ""}
+        ${p.origem !== "site" && (p.status === "novo" || p.status === "aguardando" || (p.status === "expirado" && !p.substituidoPor)) && telZap(c.telefone) ? `<button type="button" class="btn-prox" data-pixwhats="${p.id}" style="background:#2e9e5b">⚡ ${p.status === "aguardando" ? "Gerar Pix de novo" : "Gerar Pix e enviar"}</button>` : ""}
+        ${prox && !(p.origem !== "site" && p.status === "aguardando") ? `<button type="button" class="btn-prox" data-prox="${p.id}" data-prox-st="${prox[0]}" ${p.origem !== "site" && p.status === "novo" ? `style="background:#fff;color:var(--txt,#1d1640);border:1.5px solid var(--borda,#e6e1f5)"` : ""}>${prox[1]}</button>` : ""}
         <div style="margin-top:6px"><select class="st" data-resp="${p.id}" title="Quem prepara / entrega este pedido" style="${p.resp ? "" : "color:var(--suave)"}"><option value="">👤 Responsável…</option>${[...new Set([...equipe().map(x => x.nome), ...(p.resp ? [p.resp] : [])])].map(n => `<option value="${esc(n)}" ${n === p.resp ? "selected" : ""}>👤 ${esc(n)}</option>`).join("")}</select></div>
         ${(() => { const h = (p.historico||[]).filter(x => x.por).at(-1); return h ? `<small style="display:block;color:var(--suave);font-size:.72rem;margin-top:3px">${esc(STATUS[h.status] || h.status)} por ${esc(h.por)} · ${new Date(h.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"})}</small>` : ""; })()}
         ${telZap(c.telefone) ? `<div style="margin-top:6px"><a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(resumoPedido(p))}" title="Abre o seu WhatsApp com o resumo pronto para enviar">📤 Enviar resumo</a>${(p.status === "expirado" && !p.substituidoPor) || (p.status === "novo" && p.origem !== "site") ? ` <a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block;margin-top:4px;background:#fff3d6" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(mensagemRecuperar(p))}" title="Oferece ajuda para finalizar o pedido">💬 Chamar para finalizar</a>` : ""}${p.status === "enviado" && p.entrega === "retirada" ? ` <a class="btn sec" style="padding:4px 10px;font-size:.8rem;display:inline-block;margin-top:4px" target="_blank" rel="noopener" href="https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(lembreteRetirada(p))}" title="Lembra o cliente de que o pedido está esperando">📣 Lembrar retirada</a>` : ""}</div>` : ""}
@@ -1887,6 +1888,29 @@ $("#vPedidos").onclick = async e => {
       await fs(`pedidos/${id}?updateMask.fieldPaths=json`, {method:"PATCH", body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(dados)}}})});
       if(ped) ped.notaInterna = dados.notaInterna; desenharVendas(); toast(dados.notaInterna ? "Nota salva 📝" : "Nota apagada"); }
     catch(err){ toast(err.message, true); }
+    return; }
+  const pw = e.target.closest("[data-pixwhats]");
+  if(pw){ const id = pw.dataset.pixwhats, ped = acharPed(id), c = ped?.cliente || {};
+    const sugerido = (+ped?.totalPix || +ped?.total || 0).toFixed(2).replace(".", ",");
+    const txt = prompt(`Valor do Pix para ${c.nome || "o cliente"} (pedido ${String(ped?.numero || id).toUpperCase()}):`, sugerido);
+    if(txt === null) return;
+    const valor = +String(txt).replace(/[^\d,.]/g,"").replace(/\.(?=\d{3}(\D|$))/g,"").replace(",", ".");
+    if(!(valor >= 1)) return toast("Valor inválido.", true);
+    const janela = window.open("", "_blank");                                    // abre já (senão o navegador bloqueia) e preenche depois
+    pw.disabled = true; pw.textContent = "Gerando Pix…";
+    try{
+      const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+      const r = await fetch(`${api}/pedido/${id}/pix-whats`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body: JSON.stringify({valor})});
+      const j = await r.json(); if(!r.ok || j.erro) throw new Error(j.erro || "Não foi possível gerar o Pix.");
+      const nome = String(c.nome || "").trim().split(/\s+/)[0], num = String(ped?.numero || id).toUpperCase();
+      const ate = new Date(j.expiraEm).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"});
+      const msg = `Oi${nome ? `, ${nome}` : ""}! Aqui está o Pix do seu pedido *${num}* 🐾\n\nValor: *${brl(j.valor)}* (válido até ${ate})\n\n👉 Pague pelo link (tem o QR Code e o botão de copiar):\n${j.link}\n\nOu use o Pix copia e cola:\n${j.qr}\n\nAssim que o pagamento cair, seu pedido é confirmado automaticamente 💜`;
+      try{ await navigator.clipboard.writeText(j.qr); }catch(err){}
+      const url = `https://wa.me/${telZap(c.telefone)}?text=${encodeURIComponent(msg)}`;
+      if(janela) janela.location.href = url; else window.open(url, "_blank");
+      if(ped){ ped.status = "aguardando"; ped.pagamento = "pix"; ped.total = j.valor; ped.expiraEm = j.expiraEm; }
+      desenharVendas(); toast("Pix gerado ✅ — mande a mensagem no WhatsApp. O pedido vira Pago sozinho quando cair.");
+    }catch(err){ if(janela) janela.close(); pw.disabled = false; pw.textContent = "⚡ Gerar Pix e enviar"; toast(err.message, true); }
     return; }
   const px = e.target.closest("[data-prox]");
   if(px){ px.disabled = true; px.textContent = "Salvando…"; await mudarStatusPedido(px.dataset.prox, px.dataset.proxSt); return; }

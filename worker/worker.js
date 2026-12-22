@@ -6,6 +6,7 @@
      POST /cartao         paga com cartão (token do formulário seguro do Mercado Pago)
      GET  /pedido/:id?t=  status do pedido para o cliente (link secreto)
      POST /pedido/:id/novo-pix  pedido com Pix expirado: gera um novo Pix com os mesmos itens
+     POST /pedido/:id/pix-whats painel gera o Pix de um pedido feito pelo WhatsApp (confirma sozinho quando pagar)
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
@@ -35,6 +36,8 @@ export default {
         return json(await criarPix(req, env, url), 200, cors); }
       if (req.method === "POST" && url.pathname === "/cartao") { await limitar(env.LIMITE_CARTAO, req, "Muitas tentativas com cartão. Aguarde um minuto ou pague com Pix.");
         return json(await pagarCartao(req, env, url), 200, cors); }
+      const mw = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})\/pix-whats$/);
+      if (req.method === "POST" && mw) return json(await pixWhats(mw[1], req, env, url), 200, cors);
       const mn = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})\/novo-pix$/);
       if (req.method === "POST" && mn) { await limitar(env.LIMITE_PIX, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await novoPix(mn[1], req, env, url), 200, cors); }
@@ -702,6 +705,47 @@ async function expirarWhats(env) {
       ...(depois ? { substituidoPor: { id: depois.id } } : {}) };
     try { await gravarPedidoSe(env, p, dados, "expirado"); } catch (e) { console.error("expirar whats", p.id, e.message); }
   }
+}
+/* Pix para pedido feito pelo WhatsApp: o painel informa o valor; vale 24 h; o webhook confirma sozinho */
+async function pixWhats(id, req, env, url) {
+  const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const prova = tokenAdmin && await fetch(`${fsBase(env)}/pedidos/${id}`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
+  if (!prova || !prova.ok) throw erroPublico("Sem permissão.", 403);
+  const { valor } = await req.json().catch(() => ({}));
+  const ped = await lerPedido(env, id);
+  if (!ped) throw erroPublico("Pedido não encontrado.", 404);
+  const d = ped.dados;
+  if (d.origem === "site") throw erroPublico("Este pedido é do site: o cliente gera o Pix por lá.");
+  if (!["novo", "expirado", "aguardando"].includes(ped.status)) throw erroPublico("Este pedido já foi pago ou cancelado.");
+  const v = r2(+valor || +d.totalPix || +d.total);
+  if (!(v >= 1) || v > 50000) throw erroPublico("Valor inválido.");
+  const token = ped.doc.fields.token?.stringValue || hex(12);
+  const agora = new Date(), expira = new Date(agora.getTime() + 24 * 3600e3);
+  const c = d.cliente || {}, [nome1, ...resto] = String(c.nome || "Cliente PopZin").split(/\s+/);
+  if (ped.status === "aguardando" && d.mpId) {                                  // já tinha Pix: cancela o anterior
+    try { await mp(env, `/v1/payments/${d.mpId}`, { method: "PUT", body: JSON.stringify({ status: "cancelled" }) }); }
+    catch (e) { const de = await mp(env, `/v1/payments/${d.mpId}`).catch(() => null); if (de?.status === "approved") { await aplicarPagamento(env, ped, de); throw erroPublico("Este pedido acabou de ser pago."); } }
+  }
+  const pg = await mp(env, "/v1/payments", {
+    method: "POST", headers: { "X-Idempotency-Key": `${id}-${agora.getTime()}` },
+    body: JSON.stringify({
+      transaction_amount: v, payment_method_id: "pix", description: `PopZin — pedido ${id.toUpperCase()}`, external_reference: id,
+      notification_url: `${url.origin}/webhook`, date_of_expiration: isoBrasilia(new Date(expira.getTime() + 60e3)),
+      payer: { email: c.email || `cliente.${id}@popzin.com.br`, first_name: nome1, last_name: resto.join(" ") || "PopZin" }, statement_descriptor: "POPZIN",
+    }),
+  });
+  const td = pg.point_of_interaction?.transaction_data || {};
+  const produtos = await listarProdutos(env).catch(() => []);                    // liga a cor pelo nome, para o estoque da cor baixar certo
+  const itens = (d.itens || []).map(i => { if (!i.cor || i.corId) return i;
+    const co = (produtos.find(p => +p.id === +i.id)?.cores || []).find(x => x.nome === i.cor); return co ? { ...i, corId: co.id } : i; });
+  const dados = { ...d, id, itens, pagamento: "pix", mpId: String(pg.id), qr: td.qr_code || "", qrImg: td.qr_code_base64 || "", expiraEm: expira.toISOString(),
+    total: v, ...(d.totalOriginal === undefined ? { totalOriginal: d.total } : {}), criado: d.criado || ped.doc.fields.criado?.timestampValue,
+    historico: [...(d.historico || []), { status: "aguardando", em: agora.toISOString(), por: "painel (Pix gerado)" }] };
+  delete dados.substituidoPor;
+  await fs(env, `/pedidos/${id}`, { method: "PATCH", body: JSON.stringify({ fields: { ...camposPedido(dados, "aguardando", { expira: { timestampValue: expira.toISOString() },
+    mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }), ...(ped.doc.fields.criado ? { criado: ped.doc.fields.criado } : {}) } }) });
+  const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/+$/, "");
+  return { qr: dados.qr, valor: v, expiraEm: dados.expiraEm, link: `${site}/pedido.html?id=${encodeURIComponent(id)}&t=${encodeURIComponent(token)}` };
 }
 async function limparRecuperacao(env, email) {
   if (!email) return;
