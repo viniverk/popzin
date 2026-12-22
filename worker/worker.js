@@ -5,6 +5,7 @@
      POST /pix            cria o pedido + cobrança Pix no Mercado Pago
      POST /cartao         paga com cartão (token do formulário seguro do Mercado Pago)
      GET  /pedido/:id?t=  status do pedido para o cliente (link secreto)
+     POST /pedido/:id/novo-pix  pedido com Pix expirado: gera um novo Pix com os mesmos itens
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
@@ -34,6 +35,9 @@ export default {
         return json(await criarPix(req, env, url), 200, cors); }
       if (req.method === "POST" && url.pathname === "/cartao") { await limitar(env.LIMITE_CARTAO, req, "Muitas tentativas com cartão. Aguarde um minuto ou pague com Pix.");
         return json(await pagarCartao(req, env, url), 200, cors); }
+      const mn = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})\/novo-pix$/);
+      if (req.method === "POST" && mn) { await limitar(env.LIMITE_PIX, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
+        return json(await novoPix(mn[1], req, env, url), 200, cors); }
       const m = url.pathname.match(/^\/pedido\/([a-z0-9]{6,40})$/);
       if (req.method === "GET" && m) return json(await statusPedido(m[1], url.searchParams.get("t") || "", env), 200, cors);
       if (req.method === "POST" && url.pathname === "/cotacao") { await limitar(env.LIMITE_PIX, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
@@ -59,7 +63,7 @@ export default {
       return json({ erro: e.publico || "Não foi possível concluir agora. Tente de novo em instantes." }, status, cors);
     }
   },
-  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); ctx.waitUntil(avisarEspera(env).catch(e => console.error("espera", e.message))); },
+  async scheduled(_evt, env, ctx) { ctx.waitUntil(expirarPendentes(env)); ctx.waitUntil(recuperarExpirados(env).catch(e => console.error("recuperar", e.message))); ctx.waitUntil(avisarEspera(env).catch(e => console.error("espera", e.message))); },
 };
 
 /* ---------------------------------------------------------------- util */
@@ -466,6 +470,9 @@ async function avisarEspera(env) {
 async function criarPix(req, env, url) {
   const b = await req.json().catch(() => null);
   if (!b) throw erroPublico("Dados inválidos.");
+  return criarPixDe(env, url, b);
+}
+async function criarPixDe(env, url, b) {
   const cliente = lerCliente(b);
 
   const [produtos, cfg, custos] = await Promise.all([listarProdutos(env), lerConfig(env), lerCustos(env)]);
@@ -476,7 +483,7 @@ async function criarPix(req, env, url) {
 
   const id = "pz" + Date.now().toString(36) + hex(2);
   const token = hex(12);
-  const agora = new Date(), minutos = +env.MINUTOS_PIX || 5;
+  const agora = new Date(), minutos = Math.min(Math.max(+env.MINUTOS_PIX || 30, 5), 60);
   const expira = new Date(agora.getTime() + minutos * 60e3);
   const [nome1, ...resto] = cliente.nome.split(/\s+/);
 
@@ -486,7 +493,7 @@ async function criarPix(req, env, url) {
       transaction_amount: calc.totalPix, payment_method_id: "pix",
       description: `PopZin — pedido ${id.toUpperCase()}`, external_reference: id,
       notification_url: `${url.origin}/webhook`,
-      date_of_expiration: isoBrasilia(new Date(agora.getTime() + 31 * 60e3)),   // mínimo do MP é 30 min; a loja cancela aos 5
+      date_of_expiration: isoBrasilia(new Date(agora.getTime() + (Math.max(minutos, 30) + 1) * 60e3)),   // mínimo do MP é 30 min; a loja cancela no prazo dela
       payer: { email: cliente.email, first_name: nome1, last_name: resto.join(" "), identification: { type: "CPF", number: cliente.cpf } },
       additional_info: infoAdicional(calc, cliente), statement_descriptor: "POPZIN",
     }),
@@ -494,9 +501,12 @@ async function criarPix(req, env, url) {
   const td = pg.point_of_interaction?.transaction_data || {};
   const dados = { id, origem: "site", criado: agora.toISOString(), expiraEm: expira.toISOString(), pagamento: "pix", mpId: String(pg.id),
                   cliente, obs: so(b.obs, 300), ...retDados, ...calc, itens: comCusto(calc.itens, custos), total: calc.totalPix, totalSemPix: calc.total,
-                  qr: td.qr_code || "", qrImg: td.qr_code_base64 || "", ticket: td.ticket_url || "", historico: [{ status: "aguardando", em: agora.toISOString() }] };
+                  qr: td.qr_code || "", qrImg: td.qr_code_base64 || "", ticket: td.ticket_url || "", historico: [{ status: "aguardando", em: agora.toISOString() }],
+                  pedidoReq: { itens: b.itens, ...(b.lancCod ? { lancCod: so(b.lancCod, 40) } : {}) }, emails: { aguardando: agora.toISOString() } };
   await fs(env, `/pedidos?documentId=${id}`, { method: "POST", body: JSON.stringify({ fields: camposPedido(dados, "aguardando", {
     expira: { timestampValue: expira.toISOString() }, mpId: { stringValue: String(pg.id) }, token: { stringValue: token } }) }) });
+  await limparRecuperacao(env, cliente.email).catch(() => {});                       // tentou de novo: não manda o e-mail de recuperação do Pix anterior
+  try { await enviarEmailStatus(env, dados, token, "aguardando"); } catch (e) { console.error("email aguardando", id, e.message); }
 
   return { id, token, total: calc.totalPix, itens: calc.itens, frete: calc.frete, regiao: calc.regiao, expiraEm: dados.expiraEm,
            qr: dados.qr, qrImg: dados.qrImg, ticket: dados.ticket };
@@ -644,7 +654,58 @@ async function sincronizar(env, ped) {
     try { await mp(env, `/v1/payments/${mpId}`, { method: "PUT", body: JSON.stringify({ status: "cancelled" }) }); }
     catch (e) { const de = await mp(env, `/v1/payments/${mpId}`); if (de.status === "approved") return aplicarPagamento(env, ped, de); }
     const dados = { ...ped.dados, historico: [...(ped.dados.historico || []), { status: "expirado", em: new Date().toISOString() }], qr: "", qrImg: "" };
-    await gravarPedidoSe(env, ped, dados, "expirado");
+    if (!(await gravarPedidoSe(env, ped, dados, "expirado"))) return;
+    const c = dados.cliente || {};
+    if (c.email && ped.doc.fields.token?.stringValue && !dados.substituidoPor)        // e-mail de recuperação em 30 min (fila pequena, lida pela rotina)
+      await fs(env, `/recuperar/${dados.id}`, { method: "PATCH", body: JSON.stringify({ fields: { quando: { timestampValue: new Date(Date.now() + 30 * 60e3).toISOString() },
+        email: { stringValue: c.email } } }) }).catch(e => console.error("fila recuperar", e.message));
+    await avisarLoja(env, `⏳ *Pix expirou sem pagamento*\nPedido ${String(dados.id).toUpperCase()} · ${brlE(dados.total)}\n${itensTexto(dados)}\n👤 ${c.nome || ""} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}`);
+  }
+}
+
+/* ---------------------------------------------------- Pix expirado: novo Pix e e-mail de recuperação */
+function itensDoPedido(d) {                                                    // pedidos antigos (sem pedidoReq): remonta o carrinho
+  const m = new Map(), out = [];
+  for (const i of d.itens || []) {
+    if (Array.isArray(i.componentes)) { out.push({ combo: i.combo || "mini", itens: i.componentes.map(c => ({ id: +c.id, ...(c.corId ? { cor: c.corId } : {}) })) }); continue; }
+    const k = `${+i.id}|${i.corId || ""}|${!!i.chaveiro}`;
+    if (m.has(k)) m.get(k).q += +i.q || 0; else { const x = { id: +i.id, q: +i.q || 1, chaveiro: !!i.chaveiro, ...(i.corId ? { cor: i.corId } : {}) }; m.set(k, x); out.push(x); }
+  }
+  return out;
+}
+async function novoPix(id, req, env, url) {
+  const { t } = await req.json().catch(() => ({}));
+  const ped = await lerPedido(env, id);
+  if (!ped || !t || ped.doc.fields.token?.stringValue !== t) throw erroPublico("Pedido não encontrado.", 404);
+  const d = ped.dados;
+  if (d.substituidoPor?.id) return d.substituidoPor;                              // já gerou: devolve o mesmo
+  if (ped.status !== "expirado" || d.pagamento !== "pix") throw erroPublico("Este pedido não está com o Pix expirado.");
+  const novo = await criarPixDe(env, url, { cliente: d.cliente, entrega: d.entrega === "retirada" ? "retirada" : "entrega", retiradaPonto: d.retiradaPonto,
+    obs: d.obs, itens: d.pedidoReq?.itens || itensDoPedido(d), ...(d.pedidoReq?.lancCod ? { lancCod: d.pedidoReq.lancCod } : {}) });
+  await gravarPedidoSe(env, ped, { ...d, substituidoPor: { id: novo.id, token: novo.token } }, "expirado").catch(() => {});
+  await fs(env, `/recuperar/${id}`, { method: "DELETE" }).catch(() => {});
+  return { id: novo.id, token: novo.token };
+}
+async function limparRecuperacao(env, email) {
+  if (!email) return;
+  const r = await fs(env, ":runQuery", { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "recuperar" }],
+    where: { fieldFilter: { field: { fieldPath: "email" }, op: "EQUAL", value: { stringValue: email } } }, limit: 20 } }) });
+  for (const x of r || []) if (x.document) await fs(env, `/recuperar/${x.document.name.split("/").pop()}`, { method: "DELETE" }).catch(() => {});
+}
+async function recuperarExpirados(env) {
+  if (!env.RESEND_API_KEY) return;
+  const lista = await fs(env, "/recuperar?pageSize=50").catch(() => null);
+  for (const doc of lista?.documents || []) {
+    const id = doc.name.split("/").pop(), quando = Date.parse(doc.fields?.quando?.timestampValue || 0);
+    if (Date.now() < quando) continue;
+    const apagar = () => fs(env, `/recuperar/${id}`, { method: "DELETE" }).catch(() => {});
+    if (Date.now() - quando > 48 * 3600e3) { await apagar(); continue; }
+    const ped = await lerPedido(env, id), token = ped?.doc.fields.token?.stringValue;
+    if (!ped || ped.status !== "expirado" || ped.dados.substituidoPor || !token || (ped.dados.emails || {}).recuperacao) { await apagar(); continue; }
+    const dados = { ...ped.dados, emails: { ...(ped.dados.emails || {}), recuperacao: new Date().toISOString() } };
+    if (!(await gravarPedidoSe(env, ped, dados, "expirado"))) continue;
+    try { await enviarEmailStatus(env, dados, token, "recuperacao"); } catch (e) { console.error("email recuperacao", id, e.message); }
+    await apagar();
   }
 }
 
@@ -687,6 +748,7 @@ async function aplicarPagamento(env, ped, pg) {
   if (!(await gravarPedidoSe(env, ped, dados, "pago"))) return;              // outro processo chegou antes
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
+  await limparRecuperacao(env, dados.cliente?.email).catch(() => {});
   await avisarLoja(env, textoDonoPago(dados));
   await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
   // baixa de estoque e soma de vendidos
@@ -758,14 +820,22 @@ const TEXTOS = {
   entregue:  ["🏠 Pedido entregue", "Seu pedido foi entregue. Esperamos que você ame seus bichinhos! 🐾"],
   cancelado: ["Pedido cancelado", "Seu pedido foi cancelado. Se tiver qualquer dúvida, é só responder este e-mail ou falar com a gente pelo WhatsApp."],
 };
-const textosDe = (status, d) => d.entrega === "retirada" && status === "enviado"
+/* e-mails do Pix (não são mudanças de andamento feitas no painel) */
+const TEXTOS_PIX = {
+  aguardando: ["⏳ Falta só pagar o Pix", "Seu pedido está reservado. Pague com o código Pix abaixo (copia e cola) no app do seu banco antes do prazo."],
+  recuperacao: ["🐾 Seu Pix expirou, mas seus bichinhos ainda estão aqui", "Não deu tempo de pagar? Sem problema, nada foi cobrado. É só gerar um novo Pix com os mesmos itens, em um clique."],
+};
+const textosDe = (status, d) => TEXTOS_PIX[status] || (d.entrega === "retirada" && status === "enviado"
   ? ["🏪 Seu pedido está pronto para retirada", `Seu pedido já pode ser retirado!${d.retiradaLocal ? ` ${d.retiradaLocal}` : ""} Fale com a gente pelo WhatsApp para combinar o horário.`]
-  : d.entrega === "retirada" && status === "entregue" ? ["🏠 Pedido retirado", "Seu pedido foi retirado. Esperamos que você ame seus bichinhos! 🐾"] : TEXTOS[status];
+  : d.entrega === "retirada" && status === "entregue" ? ["🏠 Pedido retirado", "Seu pedido foi retirado. Esperamos que você ame seus bichinhos! 🐾"] : TEXTOS[status]);
 function htmlEmail(env, d, token, status) {
   const [titulo, texto] = textosDe(status, d);
   const site = (env.SITE_URL || "https://popzin.com.br").replace(/\/+$/, "");
-  const link = `${site}/pedido.html?id=${encodeURIComponent(d.id)}&t=${encodeURIComponent(token)}`;
+  const link = `${site}/pedido.html?id=${encodeURIComponent(d.id)}&t=${encodeURIComponent(token)}${status === "recuperacao" ? "&novo=1" : ""}`;
   const nome = escE((d.cliente?.nome || "").split(" ")[0]);
+  const prazo = d.expiraEm ? new Date(d.expiraEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
+  const blocoPix = status === "aguardando" && d.qr ? `<div style="background:#fff6d6;border-radius:10px;padding:12px;margin:16px 0">⏰ Pague até <b>${prazo}</b> (horário de Brasília).<br>Pix copia e cola:<br><code style="display:block;word-break:break-all;font-size:12px;background:#fff;border-radius:8px;padding:8px;margin-top:6px">${escE(d.qr)}</code></div>` : "";
+  const botao = status === "aguardando" ? "Ver o pedido e pagar" : status === "recuperacao" ? "🔄 Gerar novo Pix" : "Acompanhar meu pedido";
   const itens = (d.itens || []).map(i => `<tr><td style="padding:6px 0;border-bottom:1px solid #eee">${i.q}× ${escE(i.nome)}${i.chaveiro ? " 🔑" : ""}</td><td style="padding:6px 0;border-bottom:1px solid #eee;text-align:right">${brlE(i.un * i.q)}</td></tr>`).join("");
   const rastreio = status === "enviado" && d.rastreio
     ? `<div style="background:#e3f0ff;border-radius:10px;padding:12px;margin:16px 0">Código de rastreio: <b style="font-size:16px">${escE(d.rastreio)}</b><br><a href="https://rastreamento.correios.com.br/app/index.php?objetos=${encodeURIComponent(d.rastreio)}" style="color:#0784b0">Rastrear nos Correios</a></div>` : "";
@@ -777,8 +847,8 @@ function htmlEmail(env, d, token, status) {
 <h1 style="font-size:22px;margin:0 0 8px">${titulo}</h1>
 <p style="margin:0 0 4px">${nome ? `Olá, ${nome}! ` : ""}${texto}</p>
 <p style="margin:0 0 16px;color:#77729a;font-size:13px">Pedido <b>${escE(d.id.toUpperCase())}</b></p>
-${rastreio}
-<a href="${link}" style="display:inline-block;background:#7b2ff7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">Acompanhar meu pedido</a>
+${rastreio}${blocoPix}
+<a href="${link}" style="display:inline-block;background:#7b2ff7;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:10px">${botao}</a>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;font-size:14px">${itens}
 <tr><td style="padding:6px 0">${d.entrega === "retirada" ? "🏪 Retirada pessoalmente" : "Frete"}</td><td style="padding:6px 0;text-align:right">${d.frete ? brlE(d.frete) : "Grátis"}</td></tr>
 <tr><td style="padding:6px 0"><b>Total</b></td><td style="padding:6px 0;text-align:right"><b>${brlE(d.total)}</b></td></tr></table>
@@ -788,12 +858,12 @@ ${rastreio}
 </table></td></tr></table></body></html>` };
 }
 async function enviarEmailStatus(env, d, token, status) {
-  if (!env.RESEND_API_KEY || !TEXTOS[status] || !d.cliente?.email || !token) return false;
+  if (!env.RESEND_API_KEY || !textosDe(status, d) || !d.cliente?.email || !token) return false;
   const { html, link } = htmlEmail(env, d, token, status);
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "Idempotency-Key": `${d.id}-${chaveEmailDe(status, d)}` },
     body: JSON.stringify({ from: env.EMAIL_DE || "PopZin <pedidos@popzin.com.br>", to: [d.cliente.email], subject: `${textosDe(status, d)[0]} — pedido ${d.id.toUpperCase()}`,
-      html, text: `${textosDe(status, d)[0]}\n\n${textosDe(status, d)[1]}\n\nAcompanhe seu pedido: ${link}${status === "enviado" && d.rastreio ? `\nRastreio: ${d.rastreio}` : ""}` }),
+      html, text: `${textosDe(status, d)[0]}\n\n${textosDe(status, d)[1]}${status === "aguardando" && d.qr ? `\n\nPix copia e cola:\n${d.qr}` : ""}\n\n${status === "recuperacao" ? "Gerar novo Pix" : "Acompanhe seu pedido"}: ${link}${status === "enviado" && d.rastreio ? `\nRastreio: ${d.rastreio}` : ""}` }),
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return true;

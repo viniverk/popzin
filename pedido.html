@@ -114,7 +114,9 @@ async function carregar(){
         <h1>${p.primeiroNome ? `Olá, ${esc(p.primeiroNome)}!` : "Seu pedido"}</h1>
         <div class="sub">Pedido <b>${esc(id.toUpperCase())}</b> · feito em ${dataBR(p.criado)}</div>
       </div>
-      ${expirado ? `<div class="aviso">⌛ O Pix deste pedido expirou sem pagamento e foi cancelado. Nada foi cobrado. <a href="index.html">Voltar à loja</a> para fazer um novo pedido.</div>` : ""}
+      ${expirado ? `<div class="aviso" id="avisoExp">⌛ O Pix deste pedido expirou sem pagamento. Nada foi cobrado.
+        ${p.pagamento !== "cartao" ? `<br><button type="button" id="btnNovoPix" style="margin-top:10px;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:800;background:#7b2ff7;color:#fff;cursor:pointer">🔄 Gerar novo Pix com os mesmos itens</button>
+        <div style="font-size:.8rem;margin-top:6px">O preço e o estoque são conferidos de novo na hora.</div>` : `<a href="index.html">Voltar à loja</a> para fazer um novo pedido.`}</div>` : ""}
       ${cancelado ? `<div class="aviso">Este pedido foi cancelado. Dúvidas? Fale com a gente pelo WhatsApp.</div>` : ""}
       ${!expirado && !cancelado ? `<div class="cartao"><ol class="passos">${PASSOS.map((s,i) => `
         <li class="${i < idx ? "feito" : i === idx ? "feito atual" : ""}">
@@ -122,15 +124,31 @@ async function carregar(){
           <span><b>${s[2]}</b><small>${i <= idx ? (quando(s[0]) || s[3]) : s[3]}</small></span>
         </li>`).join("")}</ol>
         ${p.rastreio ? `<div class="rastreio">📦 Código de rastreio: <code>${esc(p.rastreio)}</code><br><a href="https://rastreamento.correios.com.br/app/index.php?objetos=${encodeURIComponent(p.rastreio)}" target="_blank" rel="noopener">Rastrear nos Correios ↗</a></div>` : ""}
-        ${p.status === "aguardando" && p.qr ? `<div class="aviso" style="margin-top:10px">Ainda falta pagar. Código Pix (copia e cola):<br><code style="word-break:break-all;font-size:.75rem">${esc(p.qr)}</code></div>` : ""}
+        ${p.status === "aguardando" && p.qr ? `<div class="aviso" style="margin-top:10px">⏳ Ainda falta pagar${p.expiraEm ? ` — pague até <b>${new Date(p.expiraEm).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}</b>` : ""}.
+          ${p.qrImg ? `<br><img alt="QR Code do Pix" src="data:image/png;base64,${p.qrImg}" style="width:200px;max-width:100%;margin:8px 0">` : ""}<br>Pix copia e cola:<br><code id="codPix" style="word-break:break-all;font-size:.75rem">${esc(p.qr)}</code>
+          <br><button type="button" id="btnCopiarPix" style="margin-top:8px;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:800;background:#7b2ff7;color:#fff;cursor:pointer">📋 Copiar código Pix</button></div>` : ""}
       </div>` : ""}
       <div class="cartao">
         <b>Itens</b>
         ${(p.itens||[]).map(i => `<div class="item"><span>${i.q}× ${esc(i.nome)}${i.chaveiro ? " 🔑" : ""}</span><span>${brl(i.un*i.q)}</span></div>`).join("")}
         <div class="item"><span>Frete${p.regiao ? ` (${esc(p.regiao)})` : ""}</span><span>${p.frete ? brl(p.frete) : "Grátis"}</span></div>
-        <div class="total"><span>Total pago no Pix</span><span>${brl(p.total)}</span></div>
+        <div class="total"><span>${p.status === "expirado" || p.status === "aguardando" ? "Total no Pix" : "Total pago no Pix"}</span><span>${brl(p.total)}</span></div>
       </div>
       <div class="sub" style="text-align:center">Esta página atualiza sozinha. Guarde o link para acompanhar.</div>`;
+    const bc = document.getElementById("btnCopiarPix");
+    if(bc) bc.onclick = async () => { try{ await navigator.clipboard.writeText(p.qr); bc.textContent = "✅ Código copiado"; }catch(e){ const r = document.createRange(); r.selectNodeContents(document.getElementById("codPix")); getSelection().removeAllRanges(); getSelection().addRange(r); bc.textContent = "Selecionado — copie"; } };
+    const bn = document.getElementById("btnNovoPix");
+    if(bn){
+      if(new URLSearchParams(location.search).get("novo") === "1") document.getElementById("avisoExp")?.scrollIntoView({block:"center"});
+      bn.onclick = async () => {
+        bn.disabled = true; bn.textContent = "Gerando novo Pix…";
+        try{
+          const r = await fetch(`${API}/pedido/${encodeURIComponent(id)}/novo-pix`, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({t})});
+          const j = await r.json(); if(!r.ok) throw new Error(j.erro || "Não foi possível gerar o Pix.");
+          location.href = `pedido.html?id=${encodeURIComponent(j.id)}&t=${encodeURIComponent(j.token)}`;
+        }catch(e){ bn.disabled = false; bn.textContent = "🔄 Tentar de novo"; alert(e.message + "\n\nSe preferir, monte o pedido de novo na loja ou fale com a gente pelo WhatsApp."); }
+      };
+    }
   }catch(e){ el.innerHTML = `<div class="cartao erro">${esc(e.message)}</div>`; }
 }
 carregar(); setInterval(carregar, 30000);

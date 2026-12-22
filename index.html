@@ -1780,7 +1780,7 @@ function telaPix(p){
     <div class="ck-pix">
       <div>Pedido <b>${escH(p.id.toUpperCase())}</b> · <b>${brl(p.total)}</b></div>
       ${(p.itens||[]).some(i => i.jaComprou) ? `<div class="ck-aviso" style="font-size:.85rem;background:#fff6db;border-radius:10px;padding:8px 10px">🚀 Este CPF já comprou ${escH([...new Set(p.itens.filter(i => i.jaComprou).map(i => i.nome.replace(" (preço cheio)","")))].join(", "))} no preço de lançamento, então desta vez sai pelo preço cheio.</div>` : ""}
-      <div class="ck-relogio" id="ckRel">5:00</div>
+      <div class="ck-relogio" id="ckRel"></div>
       <div style="font-size:.85rem;color:var(--suave)">para pagar antes que o Pix expire</div>
       ${p.qrImg ? `<img alt="QR Code do Pix" src="data:image/png;base64,${p.qrImg}">` : ""}
       <div style="font-size:.85rem">Ou copie o código e cole no app do seu banco (Pix copia e cola):</div>
@@ -1788,6 +1788,7 @@ function telaPix(p){
       <button class="btn" type="button" id="ckCopiar">📋 Copiar código Pix</button>
       <div class="ck-recebedor">🔒 No app do banco e no comprovante, o recebedor aparece como <b>${escH((CONFIG.nomePix||"").trim() || "o titular da conta Mercado Pago da PopZin")}</b>${(CONFIG.nomePix||"").trim() ? " (via Mercado Pago)" : ""}. Pode pagar tranquilo: é a conta oficial da PopZin.</div>
       <div class="ck-aguarde"><i></i> Aguardando o pagamento… a tela muda sozinha quando cair.</div>
+      <div style="font-size:.8rem;color:var(--suave)">📧 Também mandamos o código para o seu e-mail. Vai pagar daqui a pouco? Guarde o <a href="pedido.html?id=${encodeURIComponent(p.id)}&t=${encodeURIComponent(p.token)}" target="_blank" rel="noopener">link do pedido</a>.</div>
     </div>`;
   $("#ckCopiar").onclick = async () => {
     try{ await navigator.clipboard.writeText(p.qr); toast("Código Pix copiado ✅"); }
