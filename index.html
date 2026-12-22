@@ -8,6 +8,7 @@
    A loja continua funcionando em popzin.com.br/index.html. A partir do horário abaixo, tudo abre sozinho.
    O mesmo horário está no em-breve.html — se mudar a data, mude nos dois. */
 if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00").getTime()) location.replace("/em-breve.html" + location.search);
+if(/\/index\.html$/.test(location.pathname)) history.replaceState(history.state, "", "/" + location.search + location.hash);   // endereço limpo: popzin.com.br/?p=…
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PopZin — Seu mundo em miniatura</title>
@@ -741,7 +742,7 @@ async function iniciar(){
   montarTela();
   montarCarrossel();
   await lerLinkLanc();
-  { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `?p=${id}`); abrirProduto(id, true); } }
+  { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `/?p=${id}`); abrirProduto(id, true); } }
   render();
   registrarVisita();
 }
@@ -1143,7 +1144,7 @@ function abrirProduto(id, semHistorico){
   window.scrollTo({top: 0});
   document.title = `${p.nome} · PopZin`;
   seoProduto(p);
-  if(!semHistorico){ history.pushState({p: id}, "", `?p=${id}`); ppEmpurrou = true; }
+  if(!semHistorico){ history.pushState({p: id}, "", `/?p=${id}`); ppEmpurrou = true; }
   registrar("visita", {produto: id});
 }
 function fecharProduto(semHistorico){
@@ -1180,7 +1181,7 @@ function desenharProduto(){
     : vid.tipo === "youtube" ? `<iframe src="https://www.youtube-nocookie.com/embed/${vid.id}?autoplay=1&mute=1&loop=1&playlist=${vid.id}&playsinline=1&rel=0&modestbranding=1" title="Vídeo: ${escH(p.nome)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`
     : vid.tipo === "gif" ? `<img src="${escH(vid.url)}" alt="${escH(p.nome)} em movimento">`
     : `<video src="${escH(vid.url)}" autoplay muted loop playsinline controls preload="metadata" aria-label="Vídeo: ${escH(p.nome)}"></video>`;
-  const link = `${location.origin}${location.pathname}?p=${p.id}`;
+  const link = `${location.origin}/?p=${p.id}`;
   $("#ppCorpo").innerHTML = `
     <div class="pp-grid">
       <div class="pp-galeria">
@@ -1252,7 +1253,7 @@ $("#pagProd").addEventListener("click", async e => {
     else { toast(`🛒 ${n}× ${p.nome} no carrinho`); abrir(true); }
     ppMostrarTotal(); return; }
   if(e.target.id === "ppCepOk"){ freteProduto(p); return; }
-  if(e.target.id === "ppCopiar"){ const l = `${location.origin}${location.pathname}?p=${p.id}`;
+  if(e.target.id === "ppCopiar"){ const l = `${location.origin}/?p=${p.id}`;
     try{ if(navigator.share && matchMedia("(hover:none)").matches) await navigator.share({title: p.nome, url: l}); else { await navigator.clipboard.writeText(l); toast("Link copiado 🔗"); } }catch(err){} }
 });
 window.addEventListener("popstate", () => { const id = +new URLSearchParams(location.search).get("p"); if(id) abrirProduto(id, true); else fecharProduto(true); });
