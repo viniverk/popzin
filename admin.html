@@ -302,6 +302,7 @@
       <div class="cartao larga">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
           <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroResp" title="Filtrar por responsável" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
+          <button type="button" class="btn sec" id="vMontarCar" style="padding:6px 12px;font-size:.85rem" title="Monta um carrinho e gera um link para o cliente só finalizar">🛒 Montar carrinho</button>
           <button type="button" class="btn sec" id="vTgAbertos" style="padding:6px 12px;font-size:.85rem" title="Manda para o grupo do Telegram os pedidos em andamento, cada um com os botões Eu pego / Pronto / Entregue">📲 Mandar p/ Telegram</button>
           <button type="button" class="btn sec" id="vRelPreparo" style="padding:6px 12px;font-size:.85rem" title="Pedidos pagos e em preparo, com todos os itens, para a equipe embalar">📋 Relatório de preparo</button>
           <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></span></div>
@@ -482,6 +483,26 @@
   </div>
 </div>
 <datalist id="tmCats"></datalist><datalist id="tmResps"></datalist>
+<div id="modalCar" class="modal-veu oculto">
+  <div class="modal" style="max-width:560px">
+    <h3>🛒 Montar carrinho para o cliente</h3>
+    <div class="ajuda">Escolha os produtos e as quantidades. Sai um link: o cliente abre, o carrinho já vem montado e ele só preenche os dados e paga (Pix ou cartão). O preço final, o frete e o preço de lançamento são calculados no site, como numa compra normal.</div>
+    <div style="display:grid;grid-template-columns:1fr auto auto auto;gap:6px;align-items:end">
+      <div><label>Produto</label><input id="carBusca" list="carLista" placeholder="Digite o nome…" autocomplete="off"><datalist id="carLista"></datalist></div>
+      <div id="carCorBox" style="display:none"><label>Cor</label><select id="carCor"></select></div>
+      <div><label>Qtd</label><input id="carQtd" type="number" min="1" max="20" value="1" style="width:64px"></div>
+      <button class="btn" type="button" id="carAdd">+ Pôr</button>
+    </div>
+    <div id="carItens" style="display:grid;gap:6px"></div>
+    <div><label>WhatsApp do cliente (opcional)</label><input id="carTel" placeholder="(47) 99999-9999" inputmode="tel"></div>
+    <div id="carLink" class="ajuda" style="word-break:break-all"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+      <button class="btn sec" type="button" id="carFechar">Fechar</button>
+      <button class="btn sec" type="button" id="carCopiar">📋 Copiar link</button>
+      <button class="btn" type="button" id="carZap" style="background:#25d366">💬 Enviar no WhatsApp</button>
+    </div>
+  </div>
+</div>
 <div id="modalTC" class="modal-veu oculto">
   <div class="modal">
     <h3>🏷️ Tipos e coleções</h3>
@@ -1604,6 +1625,55 @@ async function relatorioPreparo(){
     document.getElementById("cop").onclick=async e=>{try{await navigator.clipboard.writeText(T);e.target.textContent="✅ Copiado"}catch(err){prompt("Copie o texto:",T)}};<\/script></body></html>`;
   return html;
 }
+/* ---------- link de carrinho: o lojista monta, o cliente abre com o carrinho cheio e finaliza ---------- */
+let carMont = [];   // [{id, cor, q}]
+const carProdsAtivos = () => produtos.filter(p => p.ativo !== false).sort((a,b) => String(a.nome).localeCompare(String(b.nome)));
+const carCores = p => (Array.isArray(p?.cores) ? p.cores : []).filter(c => c && c.id && c.nome);
+const carRotulo = p => `${p.nome} — ${brl(p.preco)} · #${p.id}`;
+const carAchar = () => { const v = $("#carBusca").value.trim(), m = v.match(/#(\d+)\s*$/);
+  return carProdsAtivos().find(p => m ? String(p.id) === m[1] : String(p.nome).toLowerCase() === v.toLowerCase()) || null; };
+function carLinkUrl(){ return carMont.length ? `https://popzin.com.br/?carrinho=${carMont.map(i => `${i.id}${i.cor ? "@" + i.cor : ""}*${i.q}`).join(",")}` : ""; }
+function carMensagem(){
+  const linhas = carMont.map(i => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor); return `• ${i.q}× ${p?.nome || "?"}${c ? ` (${c.nome})` : ""}`; });
+  return `Oi! Montei seu carrinho na PopZin 🐾\n\n${linhas.join("\n")}\n\nÉ só abrir o link, preencher seus dados e pagar (Pix ou cartão):\n${carLinkUrl()}`;
+}
+function desenharCar(){
+  $("#carItens").innerHTML = carMont.length ? carMont.map((i, n) => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor);
+    const est = p?.encomenda ? "sob encomenda" : c && c.estoque !== undefined && c.estoque !== "" ? `${+c.estoque||0} em estoque` : `${+p?.estoque||0} em estoque`;
+    return `<div style="display:flex;gap:8px;align-items:center;background:#f7f4ff;border-radius:8px;padding:6px 8px">
+      <span style="flex:1"><b>${i.q}×</b> ${esc(p?.nome || "?")}${c ? ` <span style="color:var(--suave)">(${esc(c.nome)})</span>` : ""}<br><small style="color:var(--suave)">${brl((+p?.preco||0) * i.q)} · ${est}</small></span>
+      <button type="button" class="btn sec" data-carmenos="${n}" style="padding:2px 9px">−</button><button type="button" class="btn sec" data-carmais="${n}" style="padding:2px 9px">+</button>
+      <button type="button" class="btn sec" data-cartira="${n}" style="padding:2px 9px">✕</button></div>`; }).join("")
+    + `<div style="text-align:right;font-weight:700">Total aproximado: ${brl(carMont.reduce((s,i) => s + (+produtos.find(x => x.id == i.id)?.preco||0) * i.q, 0))} <small style="font-weight:400;color:var(--suave)">+ frete</small></div>`
+    : `<div class="ajuda">Nenhum produto ainda.</div>`;
+  $("#carLink").textContent = carLinkUrl();
+}
+$("#vMontarCar").onclick = () => {
+  $("#carLista").innerHTML = carProdsAtivos().map(p => `<option value="${esc(carRotulo(p))}">`).join("");
+  $("#carBusca").value = ""; $("#carCorBox").style.display = "none"; $("#carQtd").value = 1; $("#carTel").value = "";
+  carMont = []; desenharCar(); $("#modalCar").classList.remove("oculto"); $("#carBusca").focus();
+};
+$("#carBusca").oninput = () => { const p = carAchar(), cs = carCores(p);
+  $("#carCorBox").style.display = cs.length ? "" : "none";
+  $("#carCor").innerHTML = cs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}${c.esgotado ? " (esgotada)" : ""}</option>`).join(""); };
+$("#carAdd").onclick = () => {
+  const p = carAchar(); if(!p) return toast("Escolha um produto da lista", true);
+  const cor = carCores(p).length ? $("#carCor").value : "", q = Math.min(20, Math.max(1, Math.floor(+$("#carQtd").value || 1)));
+  const ja = carMont.find(i => i.id == p.id && i.cor === cor); if(ja) ja.q = Math.min(20, ja.q + q); else carMont.push({id: p.id, cor, q});
+  $("#carBusca").value = ""; $("#carCorBox").style.display = "none"; $("#carQtd").value = 1; desenharCar(); $("#carBusca").focus();
+};
+$("#carItens").onclick = e => { const b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.carmais) { const i = carMont[+b.dataset.carmais]; i.q = Math.min(20, i.q + 1); }
+  if(b.dataset.carmenos){ const i = carMont[+b.dataset.carmenos]; if(--i.q <= 0) carMont.splice(+b.dataset.carmenos, 1); }
+  if(b.dataset.cartira) carMont.splice(+b.dataset.cartira, 1);
+  desenharCar(); };
+$("#carFechar").onclick = () => $("#modalCar").classList.add("oculto");
+$("#carCopiar").onclick = async () => { if(!carMont.length) return toast("Ponha pelo menos um produto", true);
+  try{ await navigator.clipboard.writeText(carMensagem()); toast("Mensagem com o link copiada 📋"); }catch(e){ toast("Não deu para copiar. Copie o link que aparece acima.", true); } };
+$("#carZap").onclick = () => { if(!carMont.length) return toast("Ponha pelo menos um produto", true);
+  const t = $("#carTel").value.trim(), num = t ? telZap(t) : "";
+  if(t && !num) return toast("WhatsApp inválido. Use DDD + número, ex.: (47) 99999-9999", true);
+  window.open(`https://wa.me/${num}?text=${encodeURIComponent(carMensagem())}`, "_blank", "noopener"); };
 $("#vTgAbertos").onclick = async () => {
   if(!confirm("Mandar para o grupo do Telegram todos os pedidos em andamento (pagos, em preparo e prontos), cada um com os botões?")) return;
   const b = $("#vTgAbertos"); b.disabled = true; b.textContent = "Mandando…";

@@ -744,6 +744,7 @@ async function iniciar(){
   await lerLinkLanc();
   { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `/?p=${id}`); abrirProduto(id, true); } }
   render();
+  carrinhoDoLink();
   registrarVisita();
 }
 
@@ -1074,6 +1075,26 @@ function addAoCarrinho(p, cor, c, qtd){
   salvar("popzin_carrinho", carrinho); atualizaCarrinho();
   registrar("carrinho", {id: p.id, nome: p.nome + (cor ? ` — ${corDe(p,cor)?.nome}` : ""), q: n});
   return n;
+}
+
+/* ---------- link de carrinho (?carrinho=67*2,66:c@cor1*1): montado no painel e mandado ao cliente.
+   Troca o carrinho pelo do link (respeitando o estoque), limpa o endereço e abre o carrinho para finalizar. */
+function carrinhoDoLink(){
+  const bruto = new URLSearchParams(location.search).get("carrinho"); if(bruto === null) return;
+  history.replaceState(null, "", "/");
+  if(semPrecos()){ toast("A loja está fechada para compras no momento.", true); return; }
+  carrinho = {}; combos = []; salvar("popzin_combos", combos);
+  const faltou = [];
+  for(const parte of bruto.split(",")){
+    const [k, q] = parte.split("*"), {id, c, cor} = lerChave(k), p = PRODUTOS.find(x => x.id === id), qtd = Math.min(20, Math.max(1, Math.floor(+q || 1)));
+    if(!p){ continue; }
+    if(cor && !corDe(p, cor)){ faltou.push(p.nome); continue; }
+    let n = 0; for(let i = 0; i < qtd; i++){ if(!podeMais(p, cor)) break; const kk = chave(p.id, c && aceitaChav(p), cor); carrinho[kk] = (carrinho[kk]||0) + 1; n++; }
+    if(n < qtd) faltou.push(p.nome + (cor ? ` (${corDe(p,cor)?.nome})` : ""));
+  }
+  salvar("popzin_carrinho", carrinho); atualizaCarrinho();
+  if(Object.keys(carrinho).length){ abrir(true); toast(faltou.length ? `Seu carrinho está pronto, mas faltou estoque de: ${faltou.join(", ")}` : "🛒 Seu carrinho já está pronto! É só finalizar.", !!faltou.length); }
+  else toast("😕 Os produtos deste link esgotaram. Chame a gente no WhatsApp!", true);
 }
 
 /* ---------- página do produto (?p=ID): abre por cima da loja, com link próprio para compartilhar ---------- */
