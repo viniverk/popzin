@@ -10,6 +10,7 @@
      POST /buscar         "Acompanhe seu pedido": número + e-mail → devolve o link secreto
      POST /webhook        aviso do Mercado Pago (pagamento aprovado)
      POST /notificar      painel avisa mudança de status → e-mail ao cliente
+     POST /telegram       botões do bot no grupo (Eu pego / Embalado / Entregue) — chamado pelo próprio Telegram
      POST /taxas          painel pede as taxas do Mercado Pago dos pedidos pagos que ainda não têm
      POST /pedido-whats   site avisa que entrou um pedido pelo WhatsApp → WhatsApp para a loja
      (cron)               a cada 5 min: expira pedidos não pagos (Pix em 30 min; pedido pelo WhatsApp sem confirmar em 2 h)
@@ -52,6 +53,8 @@ export default {
       if (req.method === "POST" && url.pathname === "/pedido-whats") { await limitar(env.LIMITE_BUSCA, req, "Muitas tentativas. Aguarde um minuto e tente de novo.");
         return json(await pedidoWhats(req, env), 200, cors); }
       if (req.method === "GET" && url.pathname === "/catalogo") return await catalogo(req, env, ctx, cors);
+      if (req.method === "POST" && url.pathname === "/telegram") return await telegramWebhook(req, env);
+      if (req.method === "POST" && url.pathname === "/telegram/abertos") return json(await mandarAbertosTg(req, env), 200, cors);
       if (req.method === "POST" && (url.pathname === "/teste-avisos" || url.pathname === "/teste-whats")) return json(await testeAvisos(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/notificar") return json(await notificar(req, env), 200, { ...cors, "Access-Control-Allow-Headers": "Content-Type, Authorization" });
@@ -810,7 +813,7 @@ async function aplicarPagamento(env, ped, pg) {
   try { await enviarEmailStatus(env, dados, ped.doc.fields.token?.stringValue, "pago"); } catch (e) { console.error("email pago", dados.id, e.message); }
   try { await avisarDono(env, dados); } catch (e) { console.error("aviso dono", dados.id, e.message); }
   await limparRecuperacao(env, dados.cliente?.email).catch(() => {});
-  await avisarLoja(env, textoDonoPago(dados));
+  await avisarPedidoTg(env, dados.id, textoDonoPago(dados));
   await registrarUsoLanc(env, dados);                                          // preço de lançamento: este CPF já usou
   // baixa de estoque e soma de vendidos
   const produtos = await listarProdutos(env);
@@ -1005,16 +1008,125 @@ async function chatTelegram(env) {
 const salvarChatTg = (env, chat, nome) => fs(env, "/privado/telegram", { method: "PATCH", body: JSON.stringify({ fields: {
   chat: { stringValue: chat }, nome: { stringValue: nome || "" }, em: { timestampValue: new Date().toISOString() } } }) });
 const paraHtmlTg = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
-async function avisarTelegram(env, texto) {
+async function avisarTelegram(env, texto, teclado) {
   if (!env.TELEGRAM_TOKEN) return false;
   const chat = await chatTelegram(env);
   if (!chat) throw new Error("Telegram: falta mandar /start para o bot e testar no painel");
-  const corpo = { text: paraHtmlTg(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true };
+  const corpo = { text: paraHtmlTg(texto).slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true, ...(teclado ? { reply_markup: teclado } : {}) };
   let j = await telegramApi(env, "sendMessage", { chat_id: chat, ...corpo });
   const novoId = j.parameters?.migrate_to_chat_id;                       // o grupo virou "supergrupo" e mudou de id
   if (!j.ok && novoId) { await salvarChatTg(env, String(novoId), "grupo"); j = await telegramApi(env, "sendMessage", { chat_id: novoId, ...corpo }); }
   if (!j.ok) throw new Error(`Telegram: ${j.description || "erro"}`);
-  return true;
+  return j.result?.message_id || true;
+}
+/* ---------------------------------------------------- pedidos no Telegram com botões
+   Cada pedido chega no grupo com botões: 🙋 Eu pego (vira o responsável), 📦 Pronto p/ retirar / Embalado,
+   🚚 Postado e ✅ Entregue. Tocar no botão muda o pedido no painel, manda o e-mail ao cliente e atualiza a mensagem
+   com quem fez e quando. O servidor guarda em dados.tg o texto original e o número da mensagem. */
+const segredoTg = async env => hexDe(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("popzin-tg:" + env.TELEGRAM_TOKEN))).slice(0, 40);
+const quandoTg = iso => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+function situacaoTg(d, status) {
+  const ret = d.entrega === "retirada";
+  return { novo: "💬 Pedido pelo WhatsApp, falta confirmar", aguardando: "⏳ Aguardando o Pix", pago: "🟡 A embalar", preparo: d.embalado ? "📦 Embalado, falta postar" : "🟡 A embalar",
+    enviado: ret ? "📦 Pronto, esperando o cliente retirar" : "🚚 Postado", entregue: ret ? "✅ Retirado" : "✅ Entregue", expirado: "⌛ Expirado", cancelado: "✖️ Cancelado" }[status] || status;
+}
+function tecladoTg(d, status) {
+  const id = d.id, ret = d.entrega === "retirada", b = [];
+  if (!d.resp && !["entregue", "cancelado", "expirado"].includes(status)) b.push({ text: "🙋 Eu pego", callback_data: `pg:${id}` });
+  if (["pago", "preparo"].includes(status)) {
+    if (ret) b.push({ text: "📦 Pronto p/ retirar", callback_data: `pr:${id}` });
+    else if (!d.embalado) b.push({ text: "📦 Embalado", callback_data: `em:${id}` });
+    else b.push({ text: "🚚 Postado", callback_data: `po:${id}` });
+  }
+  if (status === "enviado") b.push({ text: ret ? "✅ Retirado" : "✅ Entregue", callback_data: `ok:${id}` });
+  return b.length ? { inline_keyboard: [b] } : { inline_keyboard: [] };
+}
+function textoTg(d, status) {
+  const log = (d.tg?.log || []).map(l => `• ${l.txt} — ${l.por} · ${quandoTg(l.em)}`).join("\n");
+  return `${d.tg?.texto || ""}\n\n📍 *${situacaoTg(d, status)}*${d.resp ? `\n🙋 Com: *${d.resp}*` : ""}${log ? `\n${log}` : ""}`;
+}
+function textoPedidoTg(d) {
+  const c = d.cliente || {}, ret = d.entrega === "retirada";
+  const onde = ret ? `🏪 Retirada${d.retiradaLocal ? ` ${String(d.retiradaLocal).replace(/^em\s+/i, "")}` : ""}` : `🚚 Envio ${c.cidade || ""}/${c.uf || ""}`;
+  return `📦 *Pedido ${String(d.numero || d.id).toUpperCase()}* · ${brlE(d.total)}\n${onde}\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"}${d.obs ? `\n📝 ${d.obs}` : ""}`;
+}
+/* painel: manda para o grupo os pedidos em andamento (pago, em preparo, pronto/postado), cada um com seus botões */
+async function mandarAbertosTg(req, env) {
+  const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const prova = tokenAdmin && await fetch(`${fsBase(env)}/pedidos?pageSize=1`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
+  if (!prova || !prova.ok) throw erroPublico("Sem permissão.", 403);
+  if (!env.TELEGRAM_TOKEN) throw erroPublico("Falta o TELEGRAM_TOKEN no Cloudflare.");
+  const r = await fs(env, ":runQuery", { method: "POST", body: JSON.stringify({ structuredQuery: { from: [{ collectionId: "pedidos" }],
+    where: { fieldFilter: { field: { fieldPath: "status" }, op: "IN", value: { arrayValue: { values: ["pago", "preparo", "enviado"].map(v => ({ stringValue: v })) } } } }, limit: 40 } }) });
+  const peds = (r || []).filter(x => x.document).map(x => ({ id: x.document.name.split("/").pop(), d: lerJson(x.document) || {}, criado: x.document.fields.criado?.timestampValue || "" }))
+    .sort((a, b) => a.criado.localeCompare(b.criado));
+  await avisarTelegram(env, `📋 *Pedidos em andamento: ${peds.length}*\nCada um vem abaixo com os botões. Toque em 🙋 Eu pego para assumir.`);
+  for (const p of peds) await avisarPedidoTg(env, p.id, textoPedidoTg({ ...p.d, id: p.id }));
+  return { enviados: peds.length };
+}
+async function avisarPedidoTg(env, id, texto) {
+  try { await avisarDonoWhats(env, texto); } catch (e) { console.error("aviso whats", e.message); }
+  if (!env.TELEGRAM_TOKEN) return;
+  try {
+    const ped = await lerPedido(env, id); if (!ped) return;
+    const d = { ...ped.dados, id, tg: { texto } };
+    const msg = await avisarTelegram(env, textoTg(d, ped.status), tecladoTg(d, ped.status));
+    if (typeof msg === "number") for (let i = 0; i < 2; i++) {                    // guarda o número da mensagem para editar depois
+      const atual = await lerPedido(env, id); if (!atual) break;
+      if (await gravarPedidoSe(env, atual, { ...atual.dados, tg: { texto, msg } }, atual.status)) break;
+    }
+  } catch (e) { console.error("aviso telegram pedido", id, e.message); }
+}
+const nomeEquipe = (cfg, quem) => {
+  const n = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const eq = (Array.isArray(cfg.equipe) ? cfg.equipe : []).find(e => e?.nome && (n(quem).startsWith(n(e.nome)) || n(e.nome).startsWith(n(quem).split(" ")[0])));
+  return eq?.nome || String(quem || "alguém").split(" ")[0];
+};
+async function telegramWebhook(req, env) {
+  if (!env.TELEGRAM_TOKEN || req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== await segredoTg(env)) return new Response("não", { status: 403 });
+  const up = await req.json().catch(() => ({}));
+  const responder = (cq, texto) => telegramApi(env, "answerCallbackQuery", { callback_query_id: cq.id, text: texto, show_alert: false }).catch(() => {});
+  const m = up.message;
+  if (m?.text && /^\/start\b/.test(m.text) && m.chat && ["group", "supergroup", "private"].includes(m.chat.type)) {   // /start num grupo: os avisos passam a ir para ele
+    if (!env.TELEGRAM_CHAT_ID) { await salvarChatTg(env, String(m.chat.id), m.chat.title || m.chat.first_name || "");
+      await telegramApi(env, "sendMessage", { chat_id: m.chat.id, text: "✅ Pronto! Os pedidos da PopZin vão chegar aqui, com botões para pegar, embalar e entregar." }).catch(() => {}); }
+    return new Response("ok");
+  }
+  const cq = up.callback_query; if (!cq?.data) return new Response("ok");
+  const chat = await chatTelegram(env);
+  if (String(cq.message?.chat?.id) !== chat) { await responder(cq, "Este grupo não está autorizado."); return new Response("ok"); }
+  const [acao, id] = String(cq.data).split(":");
+  const ped = id && await lerPedido(env, id);
+  if (!ped) { await responder(cq, "Pedido não encontrado."); return new Response("ok"); }
+  const cfg = await lerConfig(env).catch(() => ({}));
+  const quem = nomeEquipe(cfg, [cq.from?.first_name, cq.from?.last_name].filter(Boolean).join(" ") || cq.from?.username);
+  const agora = new Date().toISOString(), d = { ...ped.dados, id }, ret = d.entrega === "retirada";
+  let status = ped.status, txt = "", aviso = "";
+  const log = l => { d.tg = { ...(d.tg || {}), log: [...(d.tg?.log || []), { txt: l, por: quem, em: agora }] }; };
+  if (acao === "pg") {
+    if (d.resp && d.resp !== quem) { await responder(cq, `Este pedido já está com ${d.resp}.`); return new Response("ok"); }
+    d.resp = quem; d.historico = [...(d.historico || []), { resp: quem, em: agora, por: `${quem} (Telegram)` }]; log("🙋 Pegou o pedido"); aviso = "Pedido é seu! 🙋";
+    if (status === "pago") { status = "preparo"; }
+  } else if (acao === "em" && ["pago", "preparo"].includes(status) && !ret) { d.embalado = { por: quem, em: agora }; status = "preparo"; log("📦 Embalado"); aviso = "Marcado como embalado 📦"; }
+  else if (acao === "pr" && ["pago", "preparo"].includes(status) && ret) { status = "enviado"; d.embalado = { por: quem, em: agora }; log("📦 Pronto p/ retirar"); aviso = "Pronto para retirar 📦 (o cliente recebe o e-mail)"; }
+  else if (acao === "po" && ["pago", "preparo"].includes(status) && !ret) { status = "enviado"; log("🚚 Postado"); aviso = "Marcado como postado 🚚"; }
+  else if (acao === "ok" && status === "enviado") { status = "entregue"; log(ret ? "✅ Cliente retirou" : "✅ Entregue"); aviso = "Entregue ✅"; }
+  else { await responder(cq, "Este passo já foi feito ou o pedido mudou. Atualizei a mensagem."); }
+  if (!d.resp && aviso && acao !== "pg") d.resp = quem;                            // quem embala/entrega sem pegar vira o responsável
+  if (status !== ped.status) d.historico = [...(d.historico || []), { status, em: agora, por: `${quem} (Telegram)` }];
+  const chave = chaveEmailDe(status, d), token = ped.doc.fields.token?.stringValue;
+  const mandaEmail = status !== ped.status && TEXTOS[status] && d.cliente?.email && token && !(d.emails || {})[chave];
+  if (mandaEmail) d.emails = { ...(d.emails || {}), [chave]: agora };
+  if (aviso) {
+    if (!(await gravarPedidoSe(env, ped, d, status))) { await responder(cq, "Alguém mexeu neste pedido agora. Tente de novo."); return new Response("ok"); }
+    if (mandaEmail) try { await enviarEmailStatus(env, d, token, status); } catch (e) { console.error("email tg", id, e.message); }
+    await responder(cq, aviso);
+    if (status !== ped.status) await fs(env, "/config/versao?updateMask.fieldPaths=pago", { method: "PATCH", body: JSON.stringify({ fields: { pago: { timestampValue: agora } } }) }).catch(() => {});
+  }
+  if (!d.tg?.texto) d.tg = { ...(d.tg || {}), texto: String(cq.message?.text || "").split("\n\n📍")[0] };
+  await telegramApi(env, "editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: paraHtmlTg(textoTg(d, status)).slice(0, 4000),
+    parse_mode: "HTML", disable_web_page_preview: true, reply_markup: tecladoTg(d, status) }).catch(() => {});
+  return new Response("ok");
 }
 /* manda o aviso para a loja em todos os canais configurados; um canal com erro não atrapalha o outro */
 async function avisarLoja(env, texto) {
@@ -1032,7 +1144,7 @@ async function testeAvisos(req, env) {
   else try {
     // procura o chat mais recente que falou com o bot; um grupo (bot adicionado ou /start no grupo) tem preferência
     let chat = await chatTelegram(env), onde = "";
-    if (!env.TELEGRAM_CHAT_ID) {
+    if (!env.TELEGRAM_CHAT_ID && !chat) {
       const up = await telegramApi(env, "getUpdates", { limit: 100 });
       if (!up.ok) throw new Error(up.description || "token inválido");
       const chats = (up.result || []).map(u => (u.message || u.edited_message || u.my_chat_member || {}).chat).filter(c => c && ["private", "group", "supergroup"].includes(c.type));
@@ -1042,7 +1154,8 @@ async function testeAvisos(req, env) {
       if (!chat) throw new Error("mande /start para o bot (ou adicione o bot ao grupo e mande /start@nome_do_bot lá) e teste de novo");
     }
     await avisarTelegram(env, msg);
-    out.telegram = { ok: true, ...(onde ? { onde } : {}) };
+    const wh = await telegramApi(env, "setWebhook", { url: `${new URL(req.url).origin}/telegram`, secret_token: await segredoTg(env), allowed_updates: ["message", "callback_query"] });
+    out.telegram = { ok: true, ...(onde ? { onde } : {}), botoes: !!wh.ok };
   } catch (e) { out.telegram = { ok: false, motivo: e.message }; }
   const paraEmail = String(env.AVISO_EMAIL || "").split(",").map(x => x.trim()).filter(x => /@/.test(x));
   if (!env.RESEND_API_KEY) out.email = { ok: false, motivo: "falta o segredo RESEND_API_KEY no Cloudflare (sem ele nenhum e-mail sai, nem para o cliente)" };
@@ -1077,7 +1190,7 @@ async function pedidoWhats(req, env) {
     if (Date.now() - Date.parse(ped.doc.fields.criado?.timestampValue || 0) > 15 * 60e3) return { ok: true };
     if (!(await gravarPedidoSe(env, ped, { ...d, avisoLoja: new Date().toISOString() }, "novo"))) continue;
     const c = d.cliente || {};
-    await avisarLoja(env, `💬 *Pedido pelo WhatsApp*\nPedido ${id.toUpperCase()} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}\n${d.regiao || ""}${d.obs ? `\n📝 ${d.obs}` : ""}\n(o cliente pode ainda não ter enviado a mensagem)`);
+    await avisarPedidoTg(env, id, `💬 *Pedido pelo WhatsApp*\nPedido ${id.toUpperCase()} · *${brlE(d.total)}*\n${itensTexto(d)}\n👤 ${c.nome || "sem nome"} · ${c.telefone ? `wa.me/55${String(c.telefone).replace(/^55/, "")}` : ""}\n${d.regiao || ""}${d.obs ? `\n📝 ${d.obs}` : ""}\n(o cliente pode ainda não ter enviado a mensagem)`);
     return { ok: true };
   }
   return { ok: true };
