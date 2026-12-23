@@ -1081,9 +1081,11 @@ function addAoCarrinho(p, cor, c, qtd){
    Troca o carrinho pelo do link (respeitando o estoque), limpa o endereço e abre o carrinho para finalizar. */
 function carrinhoDoLink(){
   const bruto = new URLSearchParams(location.search).get("carrinho"); if(bruto === null) return;
-  history.replaceState(null, "", "/");
   if(semPrecos()){ toast("A loja está fechada para compras no momento.", true); return; }
   carrinho = {}; combos = []; salvar("popzin_combos", combos);
+  const fr = new URLSearchParams(location.search).get("frete") || "";      // entrega escolhida pelo lojista: região, "ret" ou "ret:<local>"
+  if(fr.startsWith("ret") && retiradaOn()){ regiao = RET; const pt = fr.slice(4); if(pt && pontosRet().some(x => x.id === pt)) ckPonto = pt; salvar("popzin_regiao", regiao); }
+  else if(fr && CONFIG.fretes[fr] !== undefined){ regiao = fr; salvar("popzin_regiao", regiao); }
   const faltou = [];
   for(const parte of bruto.split(",")){
     const [k, q] = parte.split("*"), {id, c, cor} = lerChave(k), p = PRODUTOS.find(x => x.id === id), qtd = Math.min(20, Math.max(1, Math.floor(+q || 1)));
@@ -1092,6 +1094,7 @@ function carrinhoDoLink(){
     let n = 0; for(let i = 0; i < qtd; i++){ if(!podeMais(p, cor)) break; const kk = chave(p.id, c && aceitaChav(p), cor); carrinho[kk] = (carrinho[kk]||0) + 1; n++; }
     if(n < qtd) faltou.push(p.nome + (cor ? ` (${corDe(p,cor)?.nome})` : ""));
   }
+  history.replaceState(null, "", "/");
   salvar("popzin_carrinho", carrinho); atualizaCarrinho();
   if(Object.keys(carrinho).length){ abrir(true); toast(faltou.length ? `Seu carrinho está pronto, mas faltou estoque de: ${faltou.join(", ")}` : "🛒 Seu carrinho já está pronto! É só finalizar.", !!faltou.length); }
   else toast("😕 Os produtos deste link esgotaram. Chame a gente no WhatsApp!", true);

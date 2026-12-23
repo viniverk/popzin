@@ -494,6 +494,7 @@
       <button class="btn" type="button" id="carAdd">+ Pôr</button>
     </div>
     <div id="carItens" style="display:grid;gap:6px"></div>
+    <div><label>Entrega</label><select id="carFrete"></select></div>
     <div><label>WhatsApp do cliente (opcional)</label><input id="carTel" placeholder="(47) 99999-9999" inputmode="tel"></div>
     <div id="carLink" class="ajuda" style="word-break:break-all"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
@@ -1632,10 +1633,26 @@ const carCores = p => (Array.isArray(p?.cores) ? p.cores : []).filter(c => c && 
 const carRotulo = p => `${p.nome} — ${brl(p.preco)} · #${p.id}`;
 const carAchar = () => { const v = $("#carBusca").value.trim(), m = v.match(/#(\d+)\s*$/);
   return carProdsAtivos().find(p => m ? String(p.id) === m[1] : String(p.nome).toLowerCase() === v.toLowerCase()) || null; };
-function carLinkUrl(){ return carMont.length ? `https://popzin.com.br/?carrinho=${carMont.map(i => `${i.id}${i.cor ? "@" + i.cor : ""}*${i.q}`).join(",")}` : ""; }
+/* entrega do link: "" = cliente escolhe; nome da região; "ret" (cliente escolhe o local) ou "ret:<id do local>" */
+function carOpcoesFrete(){
+  const fr = loja.fretes || {}, ops = [{v:"", t:"Cliente escolhe no site"}];
+  for(const [r, v] of Object.entries(fr)) ops.push({v: r, t: `📦 ${r} — ${brl(v)}`, preco: +v||0});
+  if(loja.retiradaAtiva){ const pts = pontosRet();
+    if(pts.length > 1) ops.push({v:"ret", t:"🏪 Retirada (cliente escolhe o local)", preco:0});
+    for(const p of pts) ops.push({v:`ret:${p.id}`, t:`🏪 Retirada — ${p.nome}`, preco:0});
+    if(!pts.length) ops.push({v:"ret", t:"🏪 Retirada (grátis)", preco:0}); }
+  return ops;
+}
+const carFreteSel = () => carOpcoesFrete().find(o => o.v === ($("#carFrete")?.value || "")) || {v:""};
+function carSub(){ return carMont.reduce((s,i) => s + (+produtos.find(x => x.id == i.id)?.preco||0) * i.q, 0); }
+function carFreteValor(){ const o = carFreteSel(); if(!o.v || o.v.startsWith("ret")) return 0;
+  const gratis = +loja.freteGratisAcima || 0; return gratis && carSub() >= gratis ? 0 : o.preco; }
+function carLinkUrl(){ const f = carFreteSel().v;
+  return carMont.length ? `https://popzin.com.br/?carrinho=${carMont.map(i => `${i.id}${i.cor ? "@" + i.cor : ""}*${i.q}`).join(",")}${f ? `&frete=${encodeURIComponent(f)}` : ""}` : ""; }
 function carMensagem(){
   const linhas = carMont.map(i => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor); return `• ${i.q}× ${p?.nome || "?"}${c ? ` (${c.nome})` : ""}`; });
-  return `Oi! Montei seu carrinho na PopZin 🐾\n\n${linhas.join("\n")}\n\nÉ só abrir o link, preencher seus dados e pagar (Pix ou cartão):\n${carLinkUrl()}`;
+  const o = carFreteSel(), ent = !o.v ? "" : o.v.startsWith("ret") ? `\n\n🏪 Entrega: ${o.t.replace(/^🏪\s*/, "").replace(/\s*\(cliente escolhe o local\)/, " (você escolhe o local no site)")}` : `\n\n📦 Entrega: ${o.v} — ${carFreteValor() ? brl(carFreteValor()) : "frete grátis"}`;
+  return `Oi! Montei seu carrinho na PopZin 🐾\n\n${linhas.join("\n")}${ent}\n\nÉ só abrir o link, preencher seus dados e pagar (Pix ou cartão):\n${carLinkUrl()}`;
 }
 function desenharCar(){
   $("#carItens").innerHTML = carMont.length ? carMont.map((i, n) => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor);
@@ -1644,13 +1661,14 @@ function desenharCar(){
       <span style="flex:1"><b>${i.q}×</b> ${esc(p?.nome || "?")}${c ? ` <span style="color:var(--suave)">(${esc(c.nome)})</span>` : ""}<br><small style="color:var(--suave)">${brl((+p?.preco||0) * i.q)} · ${est}</small></span>
       <button type="button" class="btn sec" data-carmenos="${n}" style="padding:2px 9px">−</button><button type="button" class="btn sec" data-carmais="${n}" style="padding:2px 9px">+</button>
       <button type="button" class="btn sec" data-cartira="${n}" style="padding:2px 9px">✕</button></div>`; }).join("")
-    + `<div style="text-align:right;font-weight:700">Total aproximado: ${brl(carMont.reduce((s,i) => s + (+produtos.find(x => x.id == i.id)?.preco||0) * i.q, 0))} <small style="font-weight:400;color:var(--suave)">+ frete</small></div>`
+    + `<div style="text-align:right;font-weight:700">Total aproximado: ${brl(carSub() + carFreteValor())} <small style="font-weight:400;color:var(--suave)">${!carFreteSel().v ? "+ frete" : carFreteSel().v.startsWith("ret") ? "retirada grátis" : carFreteValor() ? `com frete de ${brl(carFreteValor())}` : "frete grátis"}</small></div>`
     : `<div class="ajuda">Nenhum produto ainda.</div>`;
   $("#carLink").textContent = carLinkUrl();
 }
 $("#vMontarCar").onclick = () => {
   $("#carLista").innerHTML = carProdsAtivos().map(p => `<option value="${esc(carRotulo(p))}">`).join("");
   $("#carBusca").value = ""; $("#carCorBox").style.display = "none"; $("#carQtd").value = 1; $("#carTel").value = "";
+  $("#carFrete").innerHTML = carOpcoesFrete().map(o => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join("");
   carMont = []; desenharCar(); $("#modalCar").classList.remove("oculto"); $("#carBusca").focus();
 };
 $("#carBusca").oninput = () => { const p = carAchar(), cs = carCores(p);
@@ -1667,6 +1685,7 @@ $("#carItens").onclick = e => { const b = e.target.closest("button"); if(!b) ret
   if(b.dataset.carmenos){ const i = carMont[+b.dataset.carmenos]; if(--i.q <= 0) carMont.splice(+b.dataset.carmenos, 1); }
   if(b.dataset.cartira) carMont.splice(+b.dataset.cartira, 1);
   desenharCar(); };
+$("#carFrete").onchange = desenharCar;
 $("#carFechar").onclick = () => $("#modalCar").classList.add("oculto");
 $("#carCopiar").onclick = async () => { if(!carMont.length) return toast("Ponha pelo menos um produto", true);
   try{ await navigator.clipboard.writeText(carMensagem()); toast("Mensagem com o link copiada 📋"); }catch(e){ toast("Não deu para copiar. Copie o link que aparece acima.", true); } };
