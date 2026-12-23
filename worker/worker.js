@@ -1028,7 +1028,7 @@ const quandoTg = iso => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", 
 function situacaoTg(d, status) {
   const ret = d.entrega === "retirada";
   return { novo: "💬 Pedido pelo WhatsApp, falta confirmar", aguardando: "⏳ Aguardando o Pix", pago: "🟡 A embalar", preparo: d.embalado ? "📦 Embalado, falta postar" : "🟡 A embalar",
-    enviado: ret ? "📦 Pronto, esperando o cliente retirar" : "🚚 Postado", entregue: ret ? "✅ Retirado" : "✅ Entregue", expirado: "⌛ Expirado", cancelado: "✖️ Cancelado" }[status] || status;
+    enviado: ret ? "📦 Pronto, esperando o cliente retirar" : "🚚 Postado", entregue: "✅ Retirado/Entregue", expirado: "⌛ Expirado", cancelado: "✖️ Cancelado" }[status] || status;
 }
 function tecladoTg(d, status) {
   const id = d.id, ret = d.entrega === "retirada", b = [];
@@ -1038,7 +1038,7 @@ function tecladoTg(d, status) {
     else if (!d.embalado) b.push({ text: "📦 Embalado", callback_data: `em:${id}` });
     else b.push({ text: "🚚 Postado", callback_data: `po:${id}` });
   }
-  if (status === "enviado") b.push({ text: ret ? "✅ Retirado" : "✅ Entregue", callback_data: `ok:${id}` });
+  if (status === "enviado") b.push({ text: "✅ Retirado/Entregue", callback_data: `ok:${id}` });
   return b.length ? { inline_keyboard: [b] } : { inline_keyboard: [] };
 }
 function textoTg(d, status) {
@@ -1110,7 +1110,7 @@ async function telegramWebhook(req, env) {
   } else if (acao === "em" && ["pago", "preparo"].includes(status) && !ret) { d.embalado = { por: quem, em: agora }; status = "preparo"; log("📦 Embalado"); aviso = "Marcado como embalado 📦"; }
   else if (acao === "pr" && ["pago", "preparo"].includes(status) && ret) { status = "enviado"; d.embalado = { por: quem, em: agora }; log("📦 Pronto p/ retirar"); aviso = "Pronto para retirar 📦 (o cliente recebe o e-mail)"; }
   else if (acao === "po" && ["pago", "preparo"].includes(status) && !ret) { status = "enviado"; log("🚚 Postado"); aviso = "Marcado como postado 🚚"; }
-  else if (acao === "ok" && status === "enviado") { status = "entregue"; log(ret ? "✅ Cliente retirou" : "✅ Entregue"); aviso = "Entregue ✅"; }
+  else if (acao === "ok" && status === "enviado") { status = "entregue"; log("✅ Retirado/Entregue"); aviso = "Entregue ✅"; }
   else { await responder(cq, "Este passo já foi feito ou o pedido mudou. Atualizei a mensagem."); }
   if (!d.resp && aviso && acao !== "pg") d.resp = quem;                            // quem embala/entrega sem pegar vira o responsável
   if (status !== ped.status) d.historico = [...(d.historico || []), { status, em: agora, por: `${quem} (Telegram)` }];
