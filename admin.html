@@ -302,6 +302,7 @@
       <div class="cartao larga">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">🧾 Pedidos</h3>
           <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto"><select id="vFiltroResp" title="Filtrar por responsável" style="padding:6px 10px;border-radius:10px;border:1px solid var(--borda,#e6e1f5);font:inherit;font-size:.85rem"></select>
+          <button type="button" class="btn sec" id="vTgAbertos" style="padding:6px 12px;font-size:.85rem" title="Manda para o grupo do Telegram os pedidos em andamento, cada um com os botões Eu pego / Pronto / Entregue">📲 Mandar p/ Telegram</button>
           <button type="button" class="btn sec" id="vRelPreparo" style="padding:6px 12px;font-size:.85rem" title="Pedidos pagos e em preparo, com todos os itens, para a equipe embalar">📋 Relatório de preparo</button>
           <button type="button" class="btn sec" id="vResumoGrupo" style="padding:6px 12px;font-size:.85rem" title="Abre o WhatsApp para escolher o grupo da empresa; o texto também é copiado">📤 Resumo geral para o grupo</button></span></div>
         <div style="margin-top:10px"><input id="vBuscaPed" type="search" placeholder="🔍 Buscar pedido por número, nome ou telefone…" style="width:100%;padding:9px 12px;border-radius:10px;border:1.5px solid var(--borda,#e6e1f5);font:inherit"></div>
@@ -1603,6 +1604,17 @@ async function relatorioPreparo(){
     document.getElementById("cop").onclick=async e=>{try{await navigator.clipboard.writeText(T);e.target.textContent="✅ Copiado"}catch(err){prompt("Copie o texto:",T)}};<\/script></body></html>`;
   return html;
 }
+$("#vTgAbertos").onclick = async () => {
+  if(!confirm("Mandar para o grupo do Telegram todos os pedidos em andamento (pagos, em preparo e prontos), cada um com os botões?")) return;
+  const b = $("#vTgAbertos"); b.disabled = true; b.textContent = "Mandando…";
+  try{
+    const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+    const r = await fetch(`${api}/telegram/abertos`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:"{}"});
+    const j = await r.json(); if(!r.ok || j.erro) throw new Error(j.erro || "Não foi possível mandar.");
+    toast(`${j.enviados} pedido(s) enviados para o Telegram 📲`);
+  }catch(e){ toast(e.message, true); }
+  b.disabled = false; b.textContent = "📲 Mandar p/ Telegram";
+};
 $("#vRelPreparo").onclick = async () => {
   const w = window.open("", "_blank");
   if(!w) return toast("Permita pop-ups para abrir o relatório.", true);
