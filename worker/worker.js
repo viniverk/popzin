@@ -267,13 +267,14 @@ const tipoDesligado = (cfg, p) => (Array.isArray(cfg.tipos) ? cfg.tipos : []).so
 const comboCfg = cfg => { const c = cfg.comboMini || {};
   return { ativo: !!c.ativo && !!c.tipo, tipo: String(c.tipo || ""), pagos: Math.min(10, Math.max(1, +c.pagos || 4)), gratis: Math.min(5, Math.max(1, +c.gratis || 1)), nome: so(c.nome, 40) || "Combo Mini Pop" }; };
 
-/* retirada: o cliente escolhe um dos locais (config.pontosRetirada); o pedido guarda o local e quem entrega lá */
+/* retirada: o cliente escolhe um dos locais (config.pontosRetirada); o pedido guarda o local.
+   Ninguém fica responsável automaticamente: quem vai cuidar assume no Telegram (🙋 Eu pego) ou no painel. */
 function dadosRetirada(cfg, b) {
   const pontos = (Array.isArray(cfg.pontosRetirada) ? cfg.pontosRetirada : []).filter(p => p && p.id && p.nome && p.ativo !== false);
   if (!pontos.length) return { entrega: "retirada", retiradaLocal: so(cfg.retiradaLocal, 200) };
   const p = pontos.find(x => x.id === String(b.retiradaPonto || ""));
   if (!p) throw erroPublico("Escolha onde você vai retirar o pedido.");
-  return { entrega: "retirada", retiradaPonto: so(p.id, 40), retiradaLocal: so(`em ${p.nome}${p.detalhe ? ` (${p.detalhe})` : ""}`, 200), ...(p.resp ? { resp: so(p.resp, 40) } : {}) };
+  return { entrega: "retirada", retiradaPonto: so(p.id, 40), retiradaLocal: so(`em ${p.nome}${p.detalhe ? ` (${p.detalhe})` : ""}`, 200) };
 }
 function calcular(itensPedidosBrutos, produtos, cfg, uf, retirada, lanc = {}) {
   const lancJaUsado = lanc.usados || new Set(), lancExtra = lanc.extra || {};
@@ -1033,7 +1034,7 @@ function situacaoTg(d, status) {
 }
 function tecladoTg(d, status) {
   const id = d.id, ret = d.entrega === "retirada", b = [];
-  if (!d.resp && !["entregue", "cancelado", "expirado"].includes(status)) b.push({ text: "🙋 Eu pego", callback_data: `pg:${id}` });
+  if (!["entregue", "cancelado", "expirado"].includes(status)) b.push({ text: d.resp ? "🔄 Assumir" : "🙋 Eu pego", callback_data: `pg:${id}` });
   if (["pago", "preparo"].includes(status)) {
     if (ret) b.push({ text: "📦 Pronto p/ retirar", callback_data: `pr:${id}` });
     else if (!d.embalado) b.push({ text: "📦 Embalado", callback_data: `em:${id}` });
@@ -1119,8 +1120,10 @@ async function telegramWebhook(req, env) {
   let status = ped.status, txt = "", aviso = "";
   const log = l => { d.tg = { ...(d.tg || {}), log: [...(d.tg?.log || []), { txt: l, por: quem, em: agora }] }; };
   if (acao === "pg") {
-    if (d.resp && d.resp !== quem) { await responder(cq, `Este pedido já está com ${d.resp}.`); return new Response("ok"); }
-    d.resp = quem; d.historico = [...(d.historico || []), { resp: quem, em: agora, por: `${quem} (Telegram)` }]; log("🙋 Pegou o pedido"); aviso = "Pedido é seu! 🙋";
+    if (d.resp === quem) { await responder(cq, "Este pedido já está com você 🙋"); return new Response("ok"); }
+    const antes = d.resp;                                                          // pode assumir um pedido que estava com outra pessoa
+    d.resp = quem; d.historico = [...(d.historico || []), { resp: quem, em: agora, por: `${quem} (Telegram)` }];
+    log(antes ? `🔄 Assumiu (estava com ${antes})` : "🙋 Pegou o pedido"); aviso = antes ? `Agora o pedido é seu (estava com ${antes}) 🔄` : "Pedido é seu! 🙋";
     if (status === "pago") { status = "preparo"; }
   } else if (acao === "em" && ["pago", "preparo"].includes(status) && !ret) { d.embalado = { por: quem, em: agora }; status = "preparo"; log("📦 Embalado"); aviso = "Marcado como embalado 📦"; }
   else if (acao === "pr" && ["pago", "preparo"].includes(status) && ret) { status = "enviado"; d.embalado = { por: quem, em: agora }; log("📦 Pronto p/ retirar"); aviso = "Pronto para retirar 📦 (o cliente recebe o e-mail)"; }
