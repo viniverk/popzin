@@ -1650,9 +1650,10 @@ function carFreteValor(){ const o = carFreteSel(); if(!o.v || o.v.startsWith("re
 function carLinkUrl(){ const f = carFreteSel().v;
   return carMont.length ? `https://popzin.com.br/?carrinho=${carMont.map(i => `${i.id}${i.cor ? "@" + i.cor : ""}*${i.q}`).join(",")}${f ? `&frete=${encodeURIComponent(f)}` : ""}` : ""; }
 function carMensagem(){
-  const linhas = carMont.map(i => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor); return `• ${i.q}× ${p?.nome || "?"}${c ? ` (${c.nome})` : ""}`; });
+  const linhas = carMont.map(i => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor); return `• ${i.q}× ${p?.nome || "?"}${c ? ` (${c.nome})` : ""} — ${brl((+p?.preco||0) * i.q)}`; });
   const o = carFreteSel(), ent = !o.v ? "" : o.v.startsWith("ret") ? `\n\n🏪 Entrega: ${o.t.replace(/^🏪\s*/, "").replace(/\s*\(cliente escolhe o local\)/, " (você escolhe o local no site)")}` : `\n\n📦 Entrega: ${o.v} — ${carFreteValor() ? brl(carFreteValor()) : "frete grátis"}`;
-  return `Oi! Montei seu carrinho na PopZin 🐾\n\n${linhas.join("\n")}${ent}\n\nÉ só abrir o link, preencher seus dados e pagar (Pix ou cartão):\n${carLinkUrl()}`;
+  const tot = `\n\n💰 *Total: ${brl(carSub() + carFreteValor())}*${!o.v ? " + frete (você escolhe no site)" : ""}`;
+  return `Oi! Montei seu carrinho na PopZin 🐾\n\n${linhas.join("\n")}${ent}${tot}\n\nÉ só abrir o link, preencher seus dados e pagar (Pix ou cartão):\n${carLinkUrl()}`;
 }
 function desenharCar(){
   $("#carItens").innerHTML = carMont.length ? carMont.map((i, n) => { const p = produtos.find(x => x.id == i.id), c = carCores(p).find(c => c.id === i.cor);
