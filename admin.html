@@ -1890,6 +1890,11 @@ async function gravarPedido(id, mudar){
     body:JSON.stringify({fields:{status:{stringValue:status}, json:{stringValue:JSON.stringify(dados)}}})});
   return {antes, dados};
 }
+// mantém a mensagem do pedido no grupo do Telegram igual ao painel (nota, responsável, andamento)
+async function atualizarTg(id){
+  try{ const api = ((window.POPZIN_CHECKOUT||{}).api||"").replace(/\/+$/,"");
+    await fetch(`${api}/telegram/atualizar`, {method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${await fbToken()}`}, body:JSON.stringify({id})}); }catch(e){}
+}
 $("#vPedidos").onclick = async e => {
   const nt = e.target.closest("[data-nota]");
   if(nt){ const id = nt.dataset.nota, ped = acharPed(id);
@@ -1898,7 +1903,7 @@ $("#vPedidos").onclick = async e => {
     try{ const doc = await fs(`pedidos/${id}`); let dados = {}; try{ dados = JSON.parse(doc.fields.json.stringValue); }catch(err){}
       dados.notaInterna = txt.trim().slice(0, 300);
       await fs(`pedidos/${id}?updateMask.fieldPaths=json`, {method:"PATCH", body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(dados)}}})});
-      if(ped) ped.notaInterna = dados.notaInterna; desenharVendas(); toast(dados.notaInterna ? "Nota salva 📝" : "Nota apagada"); }
+      if(ped) ped.notaInterna = dados.notaInterna; desenharVendas(); toast(dados.notaInterna ? "Nota salva 📝" : "Nota apagada"); atualizarTg(id); }
     catch(err){ toast(err.message, true); }
     return; }
   const pw = e.target.closest("[data-pixwhats]");
@@ -1959,7 +1964,7 @@ $("#vPedidos").onchange = async e => {
     try{ const doc = await fs(`pedidos/${id}`); let dados = {}; try{ dados = JSON.parse(doc.fields.json.stringValue); }catch(err){}
       dados.resp = nome; dados.historico = [...(dados.historico||[]), {resp: nome || "(nenhum)", em: new Date().toISOString(), por: quemSou()}];
       await fs(`pedidos/${id}?updateMask.fieldPaths=json`, {method:"PATCH", body:JSON.stringify({fields:{json:{stringValue:JSON.stringify(dados)}}})});
-      if(ped){ ped.resp = nome; ped.historico = dados.historico; } desenharVendas(); toast(nome ? `Pedido com ${nome} 👤` : "Responsável removido"); }
+      if(ped){ ped.resp = nome; ped.historico = dados.historico; } desenharVendas(); toast(nome ? `Pedido com ${nome} 👤` : "Responsável removido"); atualizarTg(id); }
     catch(err){ toast(err.message, true); }
     return; }
   const s = e.target.closest("[data-pedido]"); if(!s) return;
@@ -1970,6 +1975,7 @@ async function mudarStatusPedido(id, novo){
   try{
     const {antes, dados: dadosNovos} = await gravarPedido(id, {status: novo});
     if(ped){ ped.status = novo; ped.historico = dadosNovos.historico; }
+    atualizarTg(id);
     // vendidos (e, nos pedidos do site, o estoque) acompanham a entrada/saída dos estados de venda
     const sinal = CONTA.includes(novo) && !CONTA.includes(antes) ? 1 : !CONTA.includes(novo) && CONTA.includes(antes) ? -1 : 0;
     if(sinal && ped){

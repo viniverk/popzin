@@ -54,6 +54,7 @@ export default {
         return json(await pedidoWhats(req, env), 200, cors); }
       if (req.method === "GET" && url.pathname === "/catalogo") return await catalogo(req, env, ctx, cors);
       if (req.method === "POST" && url.pathname === "/telegram") return await telegramWebhook(req, env);
+      if (req.method === "POST" && url.pathname === "/telegram/atualizar") return json(await atualizarTg(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/telegram/abertos") return json(await mandarAbertosTg(req, env), 200, cors);
       if (req.method === "POST" && (url.pathname === "/teste-avisos" || url.pathname === "/teste-whats")) return json(await testeAvisos(req, env), 200, cors);
       if (req.method === "POST" && url.pathname === "/taxas") return json(await buscarTaxas(req, env), 200, cors);
@@ -1043,7 +1044,8 @@ function tecladoTg(d, status) {
 }
 function textoTg(d, status) {
   const log = (d.tg?.log || []).map(l => `• ${l.txt} — ${l.por} · ${quandoTg(l.em)}`).join("\n");
-  return `${d.tg?.texto || ""}\n\n📍 *${situacaoTg(d, status)}*${d.resp ? `\n🙋 Com: *${d.resp}*` : ""}${log ? `\n${log}` : ""}`;
+  const nota = String(d.notaInterna || "").trim();
+  return `${d.tg?.texto || ""}${nota ? `\n\n🗒️ *NOTA DA EQUIPE:* ${nota}` : ""}\n\n📍 *${situacaoTg(d, status)}*${d.resp ? `\n🙋 Com: *${d.resp}*` : ""}${log ? `\n${log}` : ""}`;
 }
 function textoPedidoTg(d) {
   const c = d.cliente || {}, ret = d.entrega === "retirada";
@@ -1063,6 +1065,19 @@ async function mandarAbertosTg(req, env) {
   await avisarTelegram(env, `📋 *Pedidos em andamento: ${peds.length}*\nCada um vem abaixo com os botões. Toque em 🙋 Eu pego para assumir.`);
   for (const p of peds) await avisarPedidoTg(env, p.id, textoPedidoTg({ ...p.d, id: p.id }));
   return { enviados: peds.length };
+}
+/* painel: depois de mudar nota, responsável ou andamento, atualiza a mensagem do pedido no grupo */
+async function atualizarTg(req, env) {
+  const tokenAdmin = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  const prova = tokenAdmin && await fetch(`${fsBase(env)}/pedidos?pageSize=1`, { headers: { Authorization: `Bearer ${tokenAdmin}` } });
+  if (!prova || !prova.ok) throw erroPublico("Sem permissão.", 403);
+  const { id } = await req.json().catch(() => ({}));
+  const ped = id && /^[a-z0-9]{6,40}$/i.test(id) && await lerPedido(env, id);
+  if (!ped || !ped.dados.tg?.msg || !env.TELEGRAM_TOKEN) return { ok: false };
+  const d = { ...ped.dados, id };
+  const r = await telegramApi(env, "editMessageText", { chat_id: await chatTelegram(env), message_id: d.tg.msg, text: paraHtmlTg(textoTg(d, ped.status)).slice(0, 4000),
+    parse_mode: "HTML", disable_web_page_preview: true, reply_markup: tecladoTg(d, ped.status) }).catch(e => ({ erro: e.message }));
+  return { ok: !!r?.ok };
 }
 async function avisarPedidoTg(env, id, texto) {
   try { await avisarDonoWhats(env, texto); } catch (e) { console.error("aviso whats", e.message); }
@@ -1123,7 +1138,7 @@ async function telegramWebhook(req, env) {
     await responder(cq, aviso);
     if (status !== ped.status) await fs(env, "/config/versao?updateMask.fieldPaths=pago", { method: "PATCH", body: JSON.stringify({ fields: { pago: { timestampValue: agora } } }) }).catch(() => {});
   }
-  if (!d.tg?.texto) d.tg = { ...(d.tg || {}), texto: String(cq.message?.text || "").split("\n\n📍")[0] };
+  if (!d.tg?.texto) d.tg = { ...(d.tg || {}), texto: String(cq.message?.text || "").split(/\n\n(?:🗒️|📍)/)[0] };
   await telegramApi(env, "editMessageText", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, text: paraHtmlTg(textoTg(d, status)).slice(0, 4000),
     parse_mode: "HTML", disable_web_page_preview: true, reply_markup: tecladoTg(d, status) }).catch(() => {});
   return new Response("ok");
