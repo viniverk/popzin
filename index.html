@@ -13,7 +13,10 @@ if(/\/index\.html$/.test(location.pathname)) history.replaceState(history.state,
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PopZin — Seu mundo em miniatura</title>
 <meta name="description" content="Bichinhos articulados e colecionáveis impressos em 3D — animais, personagens, minis e chaveiros feitos à mão em Joinville/SC. Envio para todo o Brasil, Pix com desconto e cartão em até 6x.">
-<link rel="canonical" href="https://popzin.com.br/">
+<!-- link canônico: cada produto (?p=ID) aponta para ele mesmo, não para a página inicial,
+     senão o Google trata as páginas de produto como cópia da inicial e não as indexa -->
+<script>(function(){var id=(location.search.match(/[?&]p=(\d+)/)||[])[1],u="https://popzin.com.br/"+(id?"?p="+id:"");
+document.write('<link rel="canonical" href="'+u+'"><meta property="og:url" content="'+u+'">');})();</script>
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta property="og:site_name" content="PopZin">
 <meta property="og:locale" content="pt_BR">
@@ -33,7 +36,6 @@ if(/\/index\.html$/.test(location.pathname)) history.replaceState(history.state,
 <meta property="og:image" content="https://popzin.com.br/img/marca/og-popzin.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://popzin.com.br/">
 <meta property="og:type" content="website">
 <meta property="og:description" content="Bichinhos articulados e colecionáveis impressos em 3D, feitos à mão. Envio para todo o Brasil.">
 <meta name="twitter:card" content="summary_large_image">
