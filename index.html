@@ -296,6 +296,17 @@ document.write('<link rel="canonical" href="'+u+'"><meta property="og:url" conte
   .g-topo h3{font-size:1.4rem}
   /* a gaveta inteira rola (itens + resumo); antes só a lista rolava e, com a tela baixa, sobrava 1 linha para os produtos */
   .g-itens{flex:0 0 auto;padding:12px 18px}
+  .compl{margin:14px -18px 0;padding:12px 18px 4px;border-top:1px dashed #e7dcf7}
+  .compl-tit{font-weight:800;font-size:.95rem;margin-bottom:8px}
+  .compl-lista{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+  .compl-it{flex:0 0 112px;scroll-snap-align:start;display:flex;flex-direction:column;gap:3px}
+  .compl-foto{width:112px;height:112px;border-radius:12px;overflow:hidden;display:grid;place-items:center;font-size:2rem;cursor:pointer}
+  .compl-foto img{width:100%;height:100%;object-fit:cover;transition:transform .25s}
+  .compl-foto:hover img{transform:scale(1.06)}
+  .compl-nome{font-size:.78rem;line-height:1.2;max-height:2.4em;overflow:hidden;cursor:pointer}
+  .compl-preco{font-weight:800;font-size:.85rem;color:#7b2ff7}
+  .compl-add{border:1.5px solid #7b2ff7;background:#fff;color:#7b2ff7;border-radius:999px;padding:4px 6px;font-weight:700;font-size:.75rem;cursor:pointer}
+  .compl-add:hover{background:#7b2ff7;color:#fff}
   .g-rodape{flex:0 0 auto}
   .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px dashed var(--borda)}
   .item .mini{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.8rem;flex-shrink:0}
@@ -1372,7 +1383,7 @@ function atualizaCarrinho(){
       <div class="mini" style="background:${p.cor||'#f5eee9'}">${foto?`<img src="${mini(foto,"t")}" style="width:100%;height:100%;object-fit:cover;border-radius:12px">`:(p.emoji||'🐾')}</div>
       <div class="txt"><b>${p.nome}</b>${corNome?` <span class="cor-nome">· ${escH(corNome)}</span>`:""}${p.encomenda?`<div class="enc-info" style="margin:3px 0">🛠️ Sob encomenda${prazoDe(p)?` · ${escH(prazoDe(p))}`:""}</div>`:"<br>"}${combo?`<s class="de">${brl(p.preco+(c?precoChav():0))}</s> `:""}<span class="v-preco">${precoLinha({un,qCheio,qLanc,unCheio})}</span>${lancLimitado(p)&&!qCheio?`<div class="dica-combo">🚀 Preço de lançamento: 1 por cliente</div>`:""}${combo?` <span class="tag-combo">🔥 combo</span>`:""}${falta?`<div class="dica-combo">+${falta} e paga ${brl(+p.promoPreco)} cada</div>`:""}${aceitaChav(p)?`<label class="chav chav-mini"><input type="checkbox" data-trocachav="${k}" ${c?"checked":""}> <span>🔑 Chaveiro</span> <b>+${brl(precoChav())}</b></label>`:""}</div>
       ${k.startsWith("cb:") ? `<div class="qtd"><button data-tirarcombo="${k.slice(3)}" title="Tirar o combo" aria-label="Tirar o combo">✕</button></div>` : `<div class="qtd"><button data-menos="${k}">−</button>${q}<button data-mais="${k}">+</button></div>`}
-    </div>`).join("");
+    </div>`).join("") + complementeHTML(itens);
   const sub = itens.reduce((s,i)=>s+i.valor,0);
   const ret = ehRetirada();
   const gratis = ret || sub >= CONFIG.freteGratisAcima;
@@ -1466,7 +1477,26 @@ $("#grade").onchange = e => {
     toast(t.checked ? "🔑 Chaveiro adicionado ao item do carrinho" : "Chaveiro removido do item do carrinho");
   }
 };
+/* "Complemente seu pedido": no carrinho, sugestões baratas e com estoque para levar junto (um toque adiciona) */
+function sugestoesCarrinho(itens){
+  const noCar = new Set(itens.map(i => i.p.id));
+  return PRODUTOS.filter(p => !noCar.has(p.id) && !p.encomenda && +p.preco > 0 && disponivel(p, corInicial(p)) > 0)
+    .sort((a, b) => ((+a.preco > 30) - (+b.preco > 30)) || ((+b.vendidos||0) - (+a.vendidos||0)) || (a.preco - b.preco))
+    .slice(0, 8);
+}
+function complementeHTML(itens){
+  if(semPrecos() || vendasFechadas()) return "";
+  const ss = sugestoesCarrinho(itens); if(!ss.length) return "";
+  return `<div class="compl"><div class="compl-tit">✨ Complemente seu pedido</div><div class="compl-lista">${ss.map(p => { const f = fotoDe(p, corInicial(p));
+    return `<div class="compl-it"><div class="compl-foto" data-abrir="${p.id}" style="background:${p.cor||'#f5eee9'}">${f ? `<img src="${mini(f,"t")}" alt="${escH(p.nome)}" loading="lazy">` : (p.emoji||'🐾')}</div>
+      <div class="compl-nome" data-abrir="${p.id}">${escH(p.nome)}</div><div class="compl-preco">${brl(p.preco)}</div>
+      <button type="button" class="compl-add" data-compl="${p.id}" aria-label="Adicionar ${escH(p.nome)}">+ Adicionar</button></div>`; }).join("")}</div></div>`;
+}
 $("#gItens").onclick = e => {
+  const ca = e.target.closest("[data-compl]");
+  if(ca){ const p = PRODUTOS.find(x => x.id === +ca.dataset.compl); if(p && addAoCarrinho(p, corInicial(p), false, 1)) toast(`${p.nome} no carrinho 🛒`); atualizaCarrinho(); return; }
+  const ab = e.target.closest("[data-abrir]");
+  if(ab){ abrir(false); abrirProduto(+ab.dataset.abrir); return; }
   const tc = e.target.closest("[data-tirarcombo]");
   if(tc){ combos = combos.filter(cb => cb.uid !== tc.dataset.tirarcombo); salvar("popzin_combos", combos); atualizaCarrinho(); return; }
   const m=e.target.closest("[data-mais]"), n=e.target.closest("[data-menos]");
