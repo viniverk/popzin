@@ -693,6 +693,7 @@ let combos = ler("popzin_combos", []);       // Combo Mini Pop no carrinho: [{ui
 let montagem = [];                            // combo sendo montado: [{id,cor}]
 let favs = ler("popzin_favs", []);
 let regiao = ler("popzin_regiao", "");
+let ckPonto = "";   // local de retirada escolhido (padrão: Joinville)
 const RET = "Retirar pessoalmente";                                      // opção de retirada (frete grátis)
 const retiradaOn = () => !!CONFIG.retiradaAtiva;
 const ehRetirada = () => retiradaOn() && regiao === RET;
@@ -782,7 +783,10 @@ async function iniciar(){
     if(p.encomenda) (p.cores||[]).forEach(c => c._enc = true); });
   carrinho = Object.fromEntries(Object.entries(carrinho).filter(([k]) => { const {id, cor} = lerChave(k), p = PRODUTOS.find(x => x.id === id);
     if(!p) return false; const cs = coresDe(p); return cs.length ? cs.some(c => c.id === cor && !semCor(c)) : !cor; }));
+  /* entrega padrão: retirada pessoalmente em Joinville (se a retirada estiver ligada); o cliente pode trocar */
+  if(!regiao && retiradaOn()) regiao = RET;
   if(!CONFIG.fretes[regiao] && !(regiao === RET && retiradaOn())) regiao = Object.keys(CONFIG.fretes)[0];
+  if(regiao === RET && !ckPonto){ const pts = pontosRet(); ckPonto = (pts.find(x => /joinville/i.test(x.nome)) || pts[0] || {}).id || ""; }
   montarTela();
   montarCarrossel();
   await lerLinkLanc();
@@ -1625,7 +1629,7 @@ function telaDados(erro){
         <label><input type="radio" name="entrega" value="retirada" ${ckEntrega === "retirada" ? "checked" : ""}> <span>🏪 Retirar pessoalmente <b>(frete grátis)</b></span></label>
       </div>
       ${pontosRet().length ? `<div class="ck-retinfo ck-pontos" style="grid-column:span 6"><div style="font-weight:700;margin-bottom:6px">📍 Onde você vai retirar?</div>
-        ${pontosRet().map(pt => `<label class="ck-ponto"><input type="radio" name="ponto" value="${escH(pt.id)}" ${ckPonto === pt.id ? "checked" : ""}> <span><b>${escH(pt.nome)}</b>${pt.detalhe ? `<br><small>${escH(pt.detalhe)}</small>` : ""}</span></label>`).join("")}</div>`
+        ${pontosRet().map((pt, _, pts) => `<label class="ck-ponto"><input type="radio" name="ponto" value="${escH(pt.id)}" ${(ckPonto || (pts.find(x => /joinville/i.test(x.nome)) || pts[0]).id) === pt.id ? "checked" : ""}> <span><b>${escH(pt.nome)}</b>${pt.detalhe ? `<br><small>${escH(pt.detalhe)}</small>` : ""}</span></label>`).join("")}</div>`
       : `<div class="ck-retinfo enc-info" style="grid-column:span 6;color:#1d5a32;background:#eef9f1">📍 ${escH(CONFIG.retiradaLocal || "Combinamos o local e o horário pelo WhatsApp depois do pagamento.")}</div>`}` : ""}
       <label class="m2 ck-end">CEP<input name="cep" required inputmode="numeric" autocomplete="postal-code" value="${escH(d.cep)}" placeholder="00000-000"></label>
       <label class="m4 ck-end">Rua<input name="rua" required autocomplete="address-line1" value="${escH(d.rua)}"></label>
@@ -1679,7 +1683,7 @@ function telaDados(erro){
     temCartao() ? telaEscolha() : gerarPix();
   };
 }
-let ckCliente = null, ckEntrega = "", ckPonto = "";
+let ckCliente = null, ckEntrega = "";
 /* locais de retirada (aba Loja → pontosRetirada): o cliente escolhe um no checkout */
 const pontosRet = () => (Array.isArray(CONFIG.pontosRetirada) ? CONFIG.pontosRetirada : []).filter(p => p && p.id && p.nome && p.ativo !== false);
 const extraRet = () => ckEntrega === "retirada" && ckPonto ? {retiradaPonto: ckPonto} : {};
