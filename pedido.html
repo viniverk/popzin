@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Meu pedido — PopZin</title>
 <link rel="icon" type="image/png" href="img/marca/favicon.png">
@@ -40,6 +40,18 @@
   .busca input:focus{outline:2px solid rgba(123,47,247,.35);border-color:var(--cor)}
   .busca .btn{padding:12px 16px;font-size:1rem}
   .busca .btn[disabled]{opacity:.6;cursor:wait}
+  /* barra de navegação embaixo (só no celular) */
+  .navcel{display:none}
+  @media (max-width:640px){
+    :root{--nav:calc(60px + env(safe-area-inset-bottom,0px))}
+    .navcel{position:fixed;left:0;right:0;bottom:0;z-index:36;display:flex;height:var(--nav);padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid var(--borda);box-shadow:0 -6px 20px rgba(29,24,56,.1)}
+    .navcel a,.navcel button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;background:none;border:0;color:#6b6480;font:700 .7rem Nunito,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .navcel .on{color:var(--cor)}
+    .navcel .on::before{content:"";position:absolute;top:-1px;left:25%;right:25%;height:3px;border-radius:0 0 4px 4px;background:var(--cor)}
+    .navcel b{position:absolute;top:5px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--cor);color:#fff;font-size:.65rem;line-height:17px;text-align:center}
+    .navcel b[hidden]{display:none}
+    body{padding-bottom:var(--nav)} header .btn.sec{display:none}
+  }
 </style>
 </head>
 <body>
@@ -153,5 +165,12 @@ async function carregar(){
 }
 carregar(); setInterval(carregar, 30000);
 </script>
+<nav class="navcel" aria-label="Navegação">
+  <a href="/"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v10h16V10"/><path d="M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M10 20v-5h4v5"/></svg>Loja</a>
+  <a href="/#buscar"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Buscar</a>
+  <a href="/#favoritos"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.2-8.5 11.2z"/></svg>Favoritos</a>
+  <a href="/#carrinho"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5H5l2.6 12h11l2-8.5H6"/></svg>Carrinho</a>
+  <a href="pedido.html" class="on" aria-current="page"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Meu pedido</a>
+</nav>
 </body>
 </html>

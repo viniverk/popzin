@@ -10,7 +10,7 @@
 if(location.pathname === "/" && Date.now() < new Date("2026-12-19T00:00:00-03:00").getTime()) location.replace("/em-breve.html" + location.search);
 if(/\/index\.html$/.test(location.pathname)) history.replaceState(history.state, "", "/" + location.search + location.hash);   // endereço limpo: popzin.com.br/?p=…
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>PopZin — Seu mundo em miniatura</title>
 <meta name="description" content="Bichinhos articulados e colecionáveis impressos em 3D — animais, personagens, minis e chaveiros feitos à mão em Joinville/SC. Envio para todo o Brasil, Pix com desconto e cartão em até 6x.">
 <!-- link canônico: cada produto (?p=ID) aponta para ele mesmo, não para a página inicial,
@@ -483,6 +483,25 @@ document.write('<link rel="canonical" href="'+u+'"><meta property="og:url" conte
   .ultimas{position:absolute;left:8px;bottom:8px;background:#c25700;color:#fff;font-size:.68rem;font-weight:800;border-radius:99px;padding:3px 8px;z-index:2;pointer-events:none}
   .ultimas.acima{bottom:38px} @media (max-width:640px){.ultimas{left:6px;bottom:6px}.ultimas.acima{bottom:30px}}
   .btn-avulso{background:none;border:0;color:var(--cor);font:800 .85rem Nunito,sans-serif;cursor:pointer;padding:6px 0 0;text-decoration:underline;text-underline-offset:3px}
+  /* barra de navegação embaixo (só no celular) */
+  .navcel{display:none}
+  @media (max-width:640px){
+    :root{--nav:calc(60px + env(safe-area-inset-bottom,0px))}
+    .navcel{position:fixed;left:0;right:0;bottom:0;z-index:36;display:flex;height:var(--nav);padding-bottom:env(safe-area-inset-bottom,0px);background:#fff;border-top:1px solid var(--borda);box-shadow:0 -6px 20px rgba(29,24,56,.1)}
+    .navcel a,.navcel button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;background:none;border:0;color:#6b6480;font:700 .7rem Nunito,sans-serif;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .navcel .on{color:var(--cor)}
+    .navcel .on::before{content:"";position:absolute;top:-1px;left:25%;right:25%;height:3px;border-radius:0 0 4px 4px;background:var(--cor)}
+    .navcel b{position:absolute;top:5px;left:calc(50% + 5px);min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--cor);color:#fff;font-size:.65rem;line-height:17px;text-align:center}
+    .navcel b[hidden]{display:none}
+    .acoes .btn-pedido,.acoes #btnFavs{display:none}   /* já estão na barra de baixo */
+    body{padding-bottom:var(--nav)} footer{padding-bottom:84px}
+    .monta-combo,#barraFrete{bottom:calc(var(--nav) + 10px)}
+    #barraFrete:not(.on),body.gaveta-aberta #barraFrete{transform:translate(-50%,260%)}
+    .zap{bottom:calc(var(--nav) + 14px)} body:has(#barraFrete.on) .zap{bottom:calc(var(--nav) + 96px)}
+    body.montando #zapFlut{bottom:calc(var(--nav) + 228px)}
+    .grade .card .btn[data-addmini]{font-size:.74rem;padding:9px 2px;white-space:normal;line-height:1.15}
+    body.sem-precos .navcel .so-venda{display:none}
+  }
 </style>
 </head>
 <body>
@@ -591,6 +610,13 @@ document.write('<link rel="canonical" href="'+u+'"><meta property="og:url" conte
 </aside>
 <div class="toast" id="toast"></div>
 <div id="barraFrete"></div>
+<nav class="navcel" id="navCel" aria-label="Navegação">
+  <button type="button" data-nav="loja" class="on"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v10h16V10"/><path d="M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M10 20v-5h4v5"/></svg>Loja</button>
+  <button type="button" data-nav="buscar"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Buscar</button>
+  <button type="button" data-nav="favoritos"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5S3.5 15.5 3.5 9.3A4.6 4.6 0 0 1 12 6.9a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.2-8.5 11.2z"/></svg><b id="navFavs" hidden></b>Favoritos</button>
+  <button type="button" data-nav="carrinho" class="so-venda"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5H5l2.6 12h11l2-8.5H6"/></svg><b id="navCar" hidden></b>Carrinho</button>
+  <a href="pedido.html" class="so-venda"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Meu pedido</a>
+</nav>
 
 <!-- ===== checkout (Pix) ===== -->
 <div id="ck" class="ck-veu" aria-hidden="true">
@@ -793,6 +819,7 @@ async function iniciar(){
   { const id = +new URLSearchParams(location.search).get("p"); if(id){ history.replaceState({p: id}, "", `/?p=${id}`); abrirProduto(id, true); } }
   render();
   carrinhoDoLink();
+  { const h = location.hash.slice(1); if(["buscar","favoritos","carrinho"].includes(h)){ history.replaceState(null, "", location.pathname + location.search); navIr(h); } }
   registrarVisita();
 }
 
@@ -964,6 +991,8 @@ function render(){
   const lf = $("#limparFiltros");
   if(lf) lf.onclick = () => { estado = {...estado, tipo:"todos", colecao:"", busca:"", soFavs:false}; $("#busca").value = ""; montarFiltros(); render(); };
   $("#nFavs").textContent = favs.length;
+  navNumero("#navFavs", favs.length);
+  document.querySelectorAll("#navCel [data-nav]").forEach(b => b.classList.toggle("on", b.dataset.nav === (estado.soFavs ? "favoritos" : "loja")));
   atualizaCarrinho();
 }
 
@@ -1411,6 +1440,7 @@ const precoLinha = i => i.qCheio ? `${i.qLanc ? `${i.qLanc}× ${brl(i.un)} 🚀 
 function atualizaCarrinho(){
   const itens = itensCarrinho();
   $("#nCarrinho").textContent = itens.reduce((s,i)=>s+i.q,0);
+  navNumero("#navCar", itens.reduce((s,i)=>s+i.q,0));
   barraFrete(itens);
   if(!itens.length){
     $("#gItens").innerHTML = `<div class="vazio">Seu carrinho está vazio 🐾</div>`;
@@ -1545,6 +1575,17 @@ $("#gItens").onclick = e => {
 };
 const abrir = v => { $("#gaveta").classList.toggle("aberto",v); $("#veu").classList.toggle("aberto",v); document.body.classList.toggle("gaveta-aberta", v); };
 $("#btnCarrinho").onclick = () => abrir(true);
+/* ---------- barra de baixo do celular (também chamada por /#buscar, /#favoritos e /#carrinho, vindos do pedido.html) ---------- */
+function navNumero(sel, n){ const b = $(sel); b.hidden = !n; b.textContent = n > 99 ? "99+" : n; }
+function navIr(qual){
+  if(qual === "carrinho"){ if(!semPrecos()) abrir(true); return; }
+  fecharProduto();
+  const favoritos = qual === "favoritos";
+  if(estado.soFavs !== favoritos){ estado.soFavs = favoritos; if(favoritos){ estado.tipo = "todos"; estado.colecao = ""; estado.busca = ""; $("#busca").value = ""; montarFiltros(); } render(); }
+  if(qual === "buscar") $("#busca").focus({preventScroll:true});      // na hora do toque, senão o iPhone não abre o teclado
+  setTimeout(() => qual === "loja" ? scrollTo({top:0, behavior:"smooth"}) : $(qual === "buscar" ? "#busca" : "#contagem").scrollIntoView({behavior:"smooth", block:"center"}), 60);
+}
+$("#navCel").onclick = e => { const b = e.target.closest("[data-nav]"); if(b) navIr(b.dataset.nav); };
 $("#fechar").onclick = $("#veu").onclick = () => abrir(false);
 
 /* barra do combo: tirar um mini, limpar e adicionar ao carrinho */
