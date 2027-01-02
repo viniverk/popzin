@@ -278,7 +278,10 @@
         <select id="vPeriodo" style="width:auto">
           <option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option>
           <option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option>
+          <option value="mes">📅 Escolher mês e ano</option>
         </select>
+        <select id="vMes" class="oculto" style="width:auto" aria-label="Mês"></select>
+        <select id="vAno" class="oculto" style="width:auto" aria-label="Ano"></select>
         <button class="btn sec" id="vAtualizar">↻ Atualizar</button>
         <span class="ajuda">Suas próprias visitas (logado no painel) não são contadas.</span>
       </div>
@@ -293,7 +296,7 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn sec" type="button" id="btnEsperaCsv">⬇️ Baixar lista (CSV)</button></div>
         <div id="esperaLista" style="max-height:320px;overflow:auto"></div>
       </div>
-      <div class="cartao larga"><h3>Visitas e pedidos por dia</h3><div id="vGrafico"></div></div>
+      <div class="cartao larga"><h3 id="vGrafTit">Visitas e pedidos por dia</h3><div id="vGrafico"></div></div>
       <div class="duas">
         <div class="cartao larga"><h3>🏆 Mais pedidos</h3><div id="vTopPedidos"></div></div>
         <div class="cartao larga"><h3>🛒 Mais colocados no carrinho</h3><div id="vTopCarrinho"></div></div>
@@ -1411,14 +1414,22 @@ async function fsAbertos(){
   }).filter(p => !(p.status === "enviado" && p.entrega !== "retirada" && Date.now() - p.criado > 45*864e5));   // envios antigos: já devem ter chegado
 }
 const acharPed = id => vendasCache?.pedidos.find(x => x.id === id) || vendasCache?.extras?.find(x => x.id === id);
-async function fsConsulta(colecao, desde){
+async function fsConsulta(colecao, desde, ate){            // ate (opcional): até antes desta data; busca em páginas para não cortar períodos grandes
+  const filtro = (op, d) => ({fieldFilter:{field:{fieldPath:"criado"}, op, value:{timestampValue:d.toISOString()}}});
+  const where = ate ? {compositeFilter:{op:"AND", filters:[filtro("GREATER_THAN_OR_EQUAL", desde), filtro("LESS_THAN", ate)]}} : filtro("GREATER_THAN_OR_EQUAL", desde);
+  const docs = [], LIM = 10000;
+  for(let cursor = null;;){
   const r = await fetch(`${FS}:runQuery`, {method:"POST", headers:{Authorization:`Bearer ${await fbToken()}`, "Content-Type":"application/json"},
     body:JSON.stringify({structuredQuery:{from:[{collectionId:colecao}],
-      where:{fieldFilter:{field:{fieldPath:"criado"}, op:"GREATER_THAN_OR_EQUAL", value:{timestampValue:desde.toISOString()}}},
-      orderBy:[{field:{fieldPath:"criado"}, direction:"DESCENDING"}], limit:10000}})});
+      where, orderBy:[{field:{fieldPath:"criado"}, direction:"DESCENDING"}, {field:{fieldPath:"__name__"}, direction:"DESCENDING"}],
+      ...(cursor ? {startAt:{values:cursor, before:false}} : {}), limit:LIM}})});
   if(r.status===403) throw new Error("Sem permissão para ler os números — publique as regras novas do Firestore.");
   if(!r.ok) throw new Error(`Firebase ${r.status}`);
-  return (await r.json()).filter(x => x.document).map(({document:d}) => {
+  const pag = (await r.json()).filter(x => x.document); docs.push(...pag);
+  if(pag.length < LIM) break;
+  const u = pag.at(-1).document; cursor = [{timestampValue:u.fields.criado.timestampValue}, {referenceValue:u.name}];
+  }
+  return docs.map(({document:d}) => {
     let json = {}; try{ json = JSON.parse(d.fields.json?.stringValue || "{}"); }catch(e){}
     return {...json, id:d.name.split("/").pop(), criado:new Date(d.fields.criado?.timestampValue || d.createTime),
             tipo:d.fields.tipo?.stringValue, status:d.fields.status?.stringValue || "novo", token:d.fields.token?.stringValue || ""};
@@ -1480,18 +1491,33 @@ function iniciarVigia(){
 }
 let vendasCache = null;
 const diaKey = d => d.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});   // AAAA-MM-DD no fuso de Brasília
+/* período escolhido: últimos N dias ou um mês / ano inteiro (mes = "" → ano todo) */
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+function periodoVendas(){
+  const v = $("#vPeriodo").value, amanha = new Date(); amanha.setHours(0,0,0,0); amanha.setDate(amanha.getDate() + 1);
+  if(v !== "mes"){ const desde = new Date(amanha); desde.setDate(desde.getDate() - +v); return {dias:+v, desde, ate:null, rotulo:""}; }
+  const ano = +$("#vAno").value, m = $("#vMes").value, desde = new Date(ano, m === "" ? 0 : +m, 1), fim = m === "" ? new Date(ano+1, 0, 1) : new Date(ano, +m+1, 1);
+  return {desde, ate:fim, dias:Math.max(1, Math.round((Math.min(fim, amanha) - desde) / 864e5)), porMes:m === "", rotulo:m === "" ? `ano de ${ano}` : `${MESES[+m].toLowerCase()} de ${ano}`};
+}
+function montarMeses(){                                    // só oferece meses que já começaram
+  const h = new Date(), ano = +$("#vAno").value, atual = $("#vMes").value;
+  $("#vMes").innerHTML = `<option value="">Ano inteiro</option>` + MESES.map((n,i) => ano < h.getFullYear() || i <= h.getMonth() ? `<option value="${i}">${n}</option>` : "").join("");
+  $("#vMes").value = [...$("#vMes").options].some(o => o.value === atual) ? atual : String(h.getMonth());
+}
+{ const h = new Date(); let o = ""; for(let a = h.getFullYear(); a >= 2026; a--) o += `<option>${a}</option>`; $("#vAno").innerHTML = o; montarMeses(); $("#vMes").value = String(h.getMonth()); }
+let pedidoVendas = 0;                                      // ignora resposta antiga quando o período muda rápido
 async function carregarVendas(){
-  const dias = +$("#vPeriodo").value;
-  const desde = new Date(); desde.setHours(0,0,0,0); desde.setDate(desde.getDate() - (dias-1));
+  const per = periodoVendas(), {desde, ate} = per, vez = ++pedidoVendas;
   $("#vKpis").innerHTML = `<div class="vazio-v">Carregando...</div>`;
   try{
-    const [eventos, pedidos, abertos] = await Promise.all([fsConsulta("eventos", desde), fsConsulta("pedidos", desde), fsAbertos().catch(() => [])]);
+    const [eventos, pedidos, abertos] = await Promise.all([fsConsulta("eventos", desde, ate), fsConsulta("pedidos", desde, ate), fsAbertos().catch(() => [])]);
     const noPeriodo = new Set(pedidos.map(p => p.id));
-    vendasCache = {eventos, pedidos, dias, desde, extras: abertos.filter(p => !noPeriodo.has(p.id))};
+    if(vez !== pedidoVendas) return;
+    vendasCache = {eventos, pedidos, ...per, extras: abertos.filter(p => !noPeriodo.has(p.id))};
     desenharVendas();
     buscarTaxasMP(pedidos);
     // lista de espera do lançamento: escondida do painel depois do lançamento (os dados continuam no banco)
-  }catch(e){ $("#vKpis").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
+  }catch(e){ if(vez === pedidoVendas) $("#vKpis").innerHTML = `<div class="msg">${esc(e.message)}</div>`; }
 }
 /* taxas do Mercado Pago: os pedidos pagos novos já vêm com a taxa; os antigos o servidor busca uma vez e grava */
 async function buscarTaxasMP(pedidos){
@@ -1529,9 +1555,9 @@ $("#btnEsperaCsv").onclick = () => {
 };
 /* resumo geral do período escolhido, para o grupo interno da empresa (sem telefone, CPF ou endereço) */
 function resumoGeral(){
-  const {pedidos, dias, desde} = vendasCache;
+  const {pedidos, dias, desde, rotulo} = vendasCache;
   const dd = d => d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",timeZone:"America/Sao_Paulo"});
-  const periodo = dias === 1 ? `hoje (${dd(new Date())})` : `últimos ${dias} dias (${dd(desde)} a ${dd(new Date())})`;
+  const periodo = rotulo ? rotulo : dias === 1 ? `hoje (${dd(new Date())})` : `últimos ${dias} dias (${dd(desde)} a ${dd(new Date())})`;
   const conf = pedidos.filter(p => CONTA.includes(p.status));
   const soma = arr => arr.reduce((s,p) => s + (+p.total||0), 0);
   const por = st => pedidos.filter(p => p.status === st);
@@ -1722,7 +1748,13 @@ $("#vResumoGrupo").onclick = async () => {
   window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
   toast("Escolha o grupo da empresa no WhatsApp ✅ (o texto também foi copiado)");
 };
-$("#vPeriodo").onchange = carregarVendas;
+$("#vPeriodo").onchange = () => {
+  const mes = $("#vPeriodo").value === "mes"; $("#vMes").classList.toggle("oculto", !mes); $("#vAno").classList.toggle("oculto", !mes);
+  if(mes && filtPed === "andamento") filtPed = "todos"; else if(!mes && filtPed === "todos") filtPed = "andamento";     // mês fechado: mostra todos os pedidos dele
+  carregarVendas();
+};
+$("#vMes").onchange = carregarVendas;
+$("#vAno").onchange = () => { montarMeses(); carregarVendas(); };
 $("#vAtualizar").onclick = carregarVendas;
 
 function rankHTML(pares, fmt = v => v){
@@ -1752,7 +1784,7 @@ const ABAS_PED = [
   ["enviados", "📦 Enviados", p => p.status === "enviado" && p.entrega !== "retirada"],
   ["concluidos", "✅ Concluídos", p => p.status === "entregue"],
   ["outros", "⌛ Aguardando / expirados / cancelados", p => (p.status === "aguardando" && p.origem === "site") || ["expirado","cancelado"].includes(p.status)],
-  ["todos", "Todos", () => true]];
+  ["todos", "Todos", p => !(vendasCache?.rotulo && vendasCache.extras.includes(p))]];   // por mês/ano: só os pedidos daquele período
 /* atraso: há quantos dias o pedido está parado no andamento atual (0 = ok, 1 = atenção, 2 = atrasado) */
 function atrasoPed(p){
   const ultima = (p.historico||[]).filter(h => h.status === p.status).at(-1);
@@ -1786,7 +1818,7 @@ function ordenarPedidos(lista){
     return r ? r * m : (+b.criado || 0) - (+a.criado || 0); });
 }
 function desenharVendas(){
-  const {eventos, pedidos, dias, desde} = vendasCache;
+  const {eventos, pedidos, dias, desde, porMes} = vendasCache;
   const visitas = eventos.filter(e => e.tipo === "visita"), carrinhos = eventos.filter(e => e.tipo === "carrinho");
   const validos = pedidos.filter(p => p.status !== "cancelado" && p.status !== "expirado");
   const confirmados = pedidos.filter(p => CONTA.includes(p.status));
@@ -1841,18 +1873,20 @@ function desenharVendas(){
     "As taxas são as cobradas de verdade pelo Mercado Pago em cada pagamento. O lucro ainda não desconta o custo do envio."
   ].filter(Boolean).join("<br>");
 
-  // gráfico por dia (barras = visitas, pontos = pedidos)
-  const dd = []; for(let i=0;i<dias;i++){ const d = new Date(desde); d.setDate(d.getDate()+i); dd.push(diaKey(d)); }
-  const porDia = (lista) => { const m = Object.fromEntries(dd.map(k=>[k,0])); lista.forEach(x => { const k = diaKey(x.criado); if(k in m) m[k]++; }); return dd.map(k=>m[k]); };
+  // gráfico por dia, ou por mês no ano inteiro (barras = visitas, pontos = pedidos)
+  const dd = []; for(let i=0;i<dias;i++){ const d = new Date(desde); d.setDate(d.getDate()+i); const k = diaKey(d).slice(0, porMes ? 7 : 10); if(dd.at(-1) !== k) dd.push(k); }
+  const rot = k => porMes ? MESES[+k.slice(5,7)-1].slice(0,3) : `${k.slice(8)}/${k.slice(5,7)}`;
+  const porDia = (lista) => { const m = Object.fromEntries(dd.map(k=>[k,0])); lista.forEach(x => { const k = diaKey(x.criado).slice(0, porMes ? 7 : 10); if(k in m) m[k]++; }); return dd.map(k=>m[k]); };
   const vis = porDia(visitas), ped = porDia(validos), max = Math.max(1, ...vis, ...ped);
   const W = 720, H = 200, pad = 26, bw = (W - pad*2) / dd.length;
   const y = v => H - 24 - v/max*(H-50);
-  const passo = Math.ceil(dd.length/10);
-  $("#vGrafico").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Visitas e pedidos por dia">
+  const passo = porMes ? 1 : Math.ceil(dd.length/10);
+  $("#vGrafTit").textContent = `Visitas e pedidos por ${porMes ? "mês" : "dia"}`;
+  $("#vGrafico").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Visitas e pedidos por ${porMes ? "mês" : "dia"}">
     <line x1="${pad}" x2="${W-pad}" y1="${H-24}" y2="${H-24}" stroke="#e6e0f7"/>
-    ${vis.map((v,i) => `<rect x="${pad+i*bw+bw*.15}" y="${y(v)}" width="${bw*.7}" height="${H-24-y(v)}" rx="3" fill="#cdb8fb"><title>${dd[i].slice(8)}/${dd[i].slice(5,7)}: ${v} visita(s), ${ped[i]} pedido(s)</title></rect>`).join("")}
+    ${vis.map((v,i) => `<rect x="${pad+i*bw+bw*.15}" y="${y(v)}" width="${bw*.7}" height="${H-24-y(v)}" rx="3" fill="#cdb8fb"><title>${rot(dd[i])}: ${v} visita(s), ${ped[i]} pedido(s)</title></rect>`).join("")}
     ${ped.map((v,i) => v ? `<circle cx="${pad+i*bw+bw/2}" cy="${y(v)}" r="5" fill="#7b2ff7" stroke="#fff" stroke-width="2"><title>${v} pedido(s)</title></circle>` : "").join("")}
-    ${dd.map((k,i) => i%passo===0 ? `<text x="${pad+i*bw+bw/2}" y="${H-8}" font-size="11" text-anchor="middle" fill="#77729a">${k.slice(8)}/${k.slice(5,7)}</text>` : "").join("")}
+    ${dd.map((k,i) => i%passo===0 ? `<text x="${pad+i*bw+bw/2}" y="${H-8}" font-size="11" text-anchor="middle" fill="#77729a">${rot(k)}</text>` : "").join("")}
   </svg>
   <div class="ajuda"><span style="color:#cdb8fb">■</span> visitas &nbsp; <span style="color:#7b2ff7">●</span> pedidos</div>`;
 
