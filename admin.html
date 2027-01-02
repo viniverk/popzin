@@ -279,6 +279,8 @@
           <option value="1">Hoje</option><option value="7" selected>Últimos 7 dias</option>
           <option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option>
           <option value="mes">📅 Escolher mês e ano</option>
+          <option value="ano">📅 Ano inteiro</option>
+          <option value="tudo">📅 Todos os anos</option>
         </select>
         <select id="vMes" class="oculto" style="width:auto" aria-label="Mês"></select>
         <select id="vAno" class="oculto" style="width:auto" aria-label="Ano"></select>
@@ -1491,20 +1493,24 @@ function iniciarVigia(){
 }
 let vendasCache = null;
 const diaKey = d => d.toLocaleDateString("sv-SE", {timeZone:"America/Sao_Paulo"});   // AAAA-MM-DD no fuso de Brasília
-/* período escolhido: últimos N dias ou um mês / ano inteiro (mes = "" → ano todo) */
+/* período escolhido: últimos N dias, um mês, um ano inteiro ou todos os anos */
 const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const PRIMEIRO_ANO = 2026;                                  // ano em que a loja começou
 function periodoVendas(){
   const v = $("#vPeriodo").value, amanha = new Date(); amanha.setHours(0,0,0,0); amanha.setDate(amanha.getDate() + 1);
-  if(v !== "mes"){ const desde = new Date(amanha); desde.setDate(desde.getDate() - +v); return {dias:+v, desde, ate:null, rotulo:""}; }
-  const ano = +$("#vAno").value, m = $("#vMes").value, desde = new Date(ano, m === "" ? 0 : +m, 1), fim = m === "" ? new Date(ano+1, 0, 1) : new Date(ano, +m+1, 1);
-  return {desde, ate:fim, dias:Math.max(1, Math.round((Math.min(fim, amanha) - desde) / 864e5)), porMes:m === "", rotulo:m === "" ? `ano de ${ano}` : `${MESES[+m].toLowerCase()} de ${ano}`};
+  if(+v){ const desde = new Date(amanha); desde.setDate(desde.getDate() - +v); return {dias:+v, desde, ate:null, rotulo:""}; }
+  const ano = +$("#vAno").value, m = +$("#vMes").value;
+  const [desde, ate, rotulo] = v === "tudo" ? [new Date(PRIMEIRO_ANO, 0, 1), amanha, "todos os anos"]
+    : v === "ano" ? [new Date(ano, 0, 1), new Date(ano+1, 0, 1), `ano de ${ano}`]
+    : [new Date(ano, m, 1), new Date(ano, m+1, 1), `${MESES[m].toLowerCase()} de ${ano}`];
+  return {desde, ate, rotulo, tudo:v === "tudo", porMes:v !== "mes", dias:Math.max(1, Math.round((Math.min(ate, amanha) - desde) / 864e5))};
 }
 function montarMeses(){                                    // só oferece meses que já começaram
   const h = new Date(), ano = +$("#vAno").value, atual = $("#vMes").value;
-  $("#vMes").innerHTML = `<option value="">Ano inteiro</option>` + MESES.map((n,i) => ano < h.getFullYear() || i <= h.getMonth() ? `<option value="${i}">${n}</option>` : "").join("");
-  $("#vMes").value = [...$("#vMes").options].some(o => o.value === atual) ? atual : String(h.getMonth());
+  $("#vMes").innerHTML = MESES.map((n,i) => ano < h.getFullYear() || i <= h.getMonth() ? `<option value="${i}">${n}</option>` : "").join("");
+  $("#vMes").value = atual !== "" && [...$("#vMes").options].some(o => o.value === atual) ? atual : String(h.getMonth());
 }
-{ const h = new Date(); let o = ""; for(let a = h.getFullYear(); a >= 2026; a--) o += `<option>${a}</option>`; $("#vAno").innerHTML = o; montarMeses(); $("#vMes").value = String(h.getMonth()); }
+{ const h = new Date(); let o = ""; for(let a = h.getFullYear(); a >= PRIMEIRO_ANO; a--) o += `<option>${a}</option>`; $("#vAno").innerHTML = o; montarMeses(); }
 let pedidoVendas = 0;                                      // ignora resposta antiga quando o período muda rápido
 async function carregarVendas(){
   const per = periodoVendas(), {desde, ate} = per, vez = ++pedidoVendas;
@@ -1749,7 +1755,7 @@ $("#vResumoGrupo").onclick = async () => {
   toast("Escolha o grupo da empresa no WhatsApp ✅ (o texto também foi copiado)");
 };
 $("#vPeriodo").onchange = () => {
-  const mes = $("#vPeriodo").value === "mes"; $("#vMes").classList.toggle("oculto", !mes); $("#vAno").classList.toggle("oculto", !mes);
+  const v = $("#vPeriodo").value, mes = !+v; $("#vMes").classList.toggle("oculto", v !== "mes"); $("#vAno").classList.toggle("oculto", v !== "mes" && v !== "ano");
   if(mes && filtPed === "andamento") filtPed = "todos"; else if(!mes && filtPed === "todos") filtPed = "andamento";     // mês fechado: mostra todos os pedidos dele
   carregarVendas();
 };
@@ -1818,7 +1824,7 @@ function ordenarPedidos(lista){
     return r ? r * m : (+b.criado || 0) - (+a.criado || 0); });
 }
 function desenharVendas(){
-  const {eventos, pedidos, dias, desde, porMes} = vendasCache;
+  const {eventos, pedidos, dias, desde, porMes, tudo} = vendasCache;
   const visitas = eventos.filter(e => e.tipo === "visita"), carrinhos = eventos.filter(e => e.tipo === "carrinho");
   const validos = pedidos.filter(p => p.status !== "cancelado" && p.status !== "expirado");
   const confirmados = pedidos.filter(p => CONTA.includes(p.status));
@@ -1875,12 +1881,13 @@ function desenharVendas(){
 
   // gráfico por dia, ou por mês no ano inteiro (barras = visitas, pontos = pedidos)
   const dd = []; for(let i=0;i<dias;i++){ const d = new Date(desde); d.setDate(d.getDate()+i); const k = diaKey(d).slice(0, porMes ? 7 : 10); if(dd.at(-1) !== k) dd.push(k); }
-  const rot = k => porMes ? MESES[+k.slice(5,7)-1].slice(0,3) : `${k.slice(8)}/${k.slice(5,7)}`;
+  if(tudo){ const k1 = [...visitas, ...validos].map(x => diaKey(x.criado).slice(0,7)).sort()[0]; while(k1 && dd.length > 1 && dd[0] < k1) dd.shift(); }   // todos os anos: começa no 1º mês com movimento
+  const rot = k => porMes ? MESES[+k.slice(5,7)-1].slice(0,3) + (tudo ? `/${k.slice(2,4)}` : "") : `${k.slice(8)}/${k.slice(5,7)}`;
   const porDia = (lista) => { const m = Object.fromEntries(dd.map(k=>[k,0])); lista.forEach(x => { const k = diaKey(x.criado).slice(0, porMes ? 7 : 10); if(k in m) m[k]++; }); return dd.map(k=>m[k]); };
   const vis = porDia(visitas), ped = porDia(validos), max = Math.max(1, ...vis, ...ped);
   const W = 720, H = 200, pad = 26, bw = (W - pad*2) / dd.length;
   const y = v => H - 24 - v/max*(H-50);
-  const passo = porMes ? 1 : Math.ceil(dd.length/10);
+  const passo = porMes ? Math.ceil(dd.length/14) : Math.ceil(dd.length/10);
   $("#vGrafTit").textContent = `Visitas e pedidos por ${porMes ? "mês" : "dia"}`;
   $("#vGrafico").innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Visitas e pedidos por ${porMes ? "mês" : "dia"}">
     <line x1="${pad}" x2="${W-pad}" y1="${H-24}" y2="${H-24}" stroke="#e6e0f7"/>
